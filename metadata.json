@@ -1,0 +1,6 @@
+{
+  "name": "AXON-LAB",
+  "description": "Offline-first evidence-based cognitive trainer with 4 adaptive protocols (Dual N-Back, Flanker/Stroop, Speed Scan, Quant-Pulse), EMA scoring, and scientific FAQ.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

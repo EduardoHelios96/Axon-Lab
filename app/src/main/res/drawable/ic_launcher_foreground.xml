@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Safe-zone geometric lateral/cortex brain silhouette (fits strictly inside 66dp core) -->
+    <!-- Soft outer glow silhouette -->
+    <path
+        android:pathData="M34,58 C27,56 24,49 26,42 C27,36 33,31 39,30 C42,25 49,22 57,23 C65,23 73,27 77,34 C82,38 83,46 80,53 C81,59 77,66 71,69 C66,73 59,74 53,73 L53,82 C53,83.5 51.5,84.5 50,84.5 L47,84.5 C45.5,84.5 44.5,83.5 44.5,82 L44.5,73 C39,72 34,68 33,63 C31.5,61.5 32,59.5 34,58 Z"
+        android:fillColor="#1A38BDF8"
+        android:strokeWidth="1.2"
+        android:strokeColor="#5538BDF8"
+        android:strokeLineJoin="round" />
+
+    <!-- Primary geometric cortex contour -->
+    <path
+        android:pathData="M35.5,57 C29.5,55.5 26.5,49.5 28.5,43 C29.5,37.5 34.5,33 40,32 C43,27.2 49.5,24.5 56.5,25.2 C64,25.5 71,29 74.8,35.5 C79,39 80,45.8 77.5,52 C78.5,57.5 75,63.5 69.5,66.2 C65,69.8 58.8,70.8 52.8,70 L52.2,79.5 C52.2,80.5 51.2,81 50,81 L47.6,81 C46.6,81 45.8,80.3 45.8,79.3 L45.8,69.5 C40.5,68.8 36,65.5 35.2,61.2 C34,60 34,58.2 35.5,57 Z"
+        android:fillColor="#D90F1930"
+        android:strokeWidth="2.4"
+        android:strokeColor="#FF38BDF8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+
+    <!-- Geometric cortical folds & sulci (clean low-poly neural pathways) -->
+    <path
+        android:pathData="M36,44 L45,40 L56,43 L66,38 L74,45"
+        android:fillColor="#00000000"
+        android:strokeWidth="1.6"
+        android:strokeColor="#9934D399"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M45,40 L48,30 M56,43 L58,28 M66,38 L68,31"
+        android:fillColor="#00000000"
+        android:strokeWidth="1.3"
+        android:strokeColor="#7738BDF8"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M35,56 L47,54 L59,57 L71,52"
+        android:fillColor="#00000000"
+        android:strokeWidth="1.6"
+        android:strokeColor="#9938BDF8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M45,40 L47,54 L56,43 L59,57 L66,38 L71,52"
+        android:fillColor="#00000000"
+        android:strokeWidth="1.2"
+        android:strokeColor="#7734D399"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M47,54 L49,68 M59,57 L62,67"
+        android:fillColor="#00000000"
+        android:strokeWidth="1.2"
+        android:strokeColor="#6638BDF8"
+        android:strokeLineCap="round" />
+
+    <!-- Glowing neural nodes (cyan & emerald) -->
+    <!-- dlPFC node -->
+    <path android:fillColor="#4438BDF8" android:pathData="M36,44 m-4.5,0 a4.5,4.5 0 1,0 9,0 a4.5,4.5 0 1,0 -9,0" />
+    <path android:fillColor="#FF38BDF8" android:pathData="M36,44 m-2.3,0 a2.3,2.3 0 1,0 4.6,0 a2.3,2.3 0 1,0 -4.6,0" />
+
+    <!-- ACC / medial-frontal node -->
+    <path android:fillColor="#4434D399" android:pathData="M45,40 m-5,0 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0" />
+    <path android:fillColor="#FF34D399" android:pathData="M45,40 m-2.6,0 a2.6,2.6 0 1,0 5.2,0 a2.6,2.6 0 1,0 -5.2,0" />
+
+    <!-- Superior parietal / IPS node -->
+    <path android:fillColor="#4438BDF8" android:pathData="M56,43 m-5.2,0 a5.2,5.2 0 1,0 10.4,0 a5.2,5.2 0 1,0 -10.4,0" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M56,43 m-2.4,0 a2.4,2.4 0 1,0 4.8,0 a2.4,2.4 0 1,0 -4.8,0" />
+
+    <!-- Occipito-parietal node -->
+    <path android:fillColor="#4434D399" android:pathData="M66,38 m-4.5,0 a4.5,4.5 0 1,0 9,0 a4.5,4.5 0 1,0 -9,0" />
+    <path android:fillColor="#FF34D399" android:pathData="M66,38 m-2.3,0 a2.3,2.3 0 1,0 4.6,0 a2.3,2.3 0 1,0 -4.6,0" />
+
+    <!-- Posterior visual node -->
+    <path android:fillColor="#4438BDF8" android:pathData="M71,52 m-4.2,0 a4.2,4.2 0 1,0 8.4,0 a4.2,4.2 0 1,0 -8.4,0" />
+    <path android:fillColor="#FF38BDF8" android:pathData="M71,52 m-2.1,0 a2.1,2.1 0 1,0 4.2,0 a2.1,2.1 0 1,0 -4.2,0" />
+
+    <!-- Temporal / integration nodes -->
+    <path android:fillColor="#FF34D399" android:pathData="M47,54 m-2.2,0 a2.2,2.2 0 1,0 4.4,0 a2.2,2.2 0 1,0 -4.4,0" />
+    <path android:fillColor="#FF38BDF8" android:pathData="M59,57 m-2.1,0 a2.1,2.1 0 1,0 4.2,0 a2.1,2.1 0 1,0 -4.2,0" />
+</vector>
