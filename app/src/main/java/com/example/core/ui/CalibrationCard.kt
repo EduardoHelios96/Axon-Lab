@@ -55,9 +55,15 @@ fun CalibrationCard(
     val emerald = MaterialTheme.colorScheme.secondary
     val amber = MaterialTheme.colorScheme.tertiary
     val coral = MaterialTheme.colorScheme.error
-    val gridColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+    val outline = MaterialTheme.colorScheme.outline
+    val gridColor = remember(outline) { outline.copy(alpha = 0.25f) }
+    val diagColor = remember(emerald) { emerald.copy(alpha = 0.58f) }
+    val amberSparseHalo = remember(amber) { amber.copy(alpha = 0.42f * 0.28f) }
+    val amberSparseCore = remember(amber) { amber.copy(alpha = 0.42f) }
+    val cyanNodeHalo = remember(cyan) { cyan.copy(alpha = 0.28f) }
     val curvePath = remember { Path() }
     val areaPath = remember { Path() }
+    val curveStroke = remember { Stroke(width = 3.5f, cap = StrokeCap.Round) }
     val dashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f) }
     val areaBrush = remember(cyan) {
         Brush.verticalGradient(listOf(cyan.copy(alpha = 0.20f), cyan.copy(alpha = 0.02f)))
@@ -71,11 +77,17 @@ fun CalibrationCard(
         else -> coral
     }
 
-    val biasText = when {
-        summary.bias == null -> "—"
-        summary.bias > 0.05 -> if (isSpanish) "+${"%.2f".format(Locale.US, summary.bias)} sobre" else "+${"%.2f".format(Locale.US, summary.bias)} over"
-        summary.bias < -0.05 -> if (isSpanish) "${"%.2f".format(Locale.US, summary.bias)} sub" else "${"%.2f".format(Locale.US, summary.bias)} under"
-        else -> if (isSpanish) "Calibrado" else "Balanced"
+    val brierLabel = remember(summary.brierScore) {
+        summary.brierScore?.let { "BS ${"%.3f".format(Locale.US, it)}" } ?: "BS —"
+    }
+
+    val biasText = remember(summary.bias, isSpanish) {
+        when {
+            summary.bias == null -> "—"
+            summary.bias > 0.05 -> if (isSpanish) "+${"%.2f".format(Locale.US, summary.bias)} sobre" else "+${"%.2f".format(Locale.US, summary.bias)} over"
+            summary.bias < -0.05 -> if (isSpanish) "${"%.2f".format(Locale.US, summary.bias)} sub" else "${"%.2f".format(Locale.US, summary.bias)} under"
+            else -> if (isSpanish) "Calibrado" else "Balanced"
+        }
     }
 
     val biasColor = when {
@@ -122,7 +134,7 @@ fun CalibrationCard(
                 border = BorderStroke(1.dp, brierColor.copy(alpha = 0.48f))
             ) {
                 Text(
-                    text = summary.brierScore?.let { "BS ${"%.3f".format(Locale.US, it)}" } ?: "BS —",
+                    text = brierLabel,
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontFamily = JetBrainsMonoFontFamily,
                         fontWeight = FontWeight.Bold
@@ -199,7 +211,7 @@ fun CalibrationCard(
 
                 // Dashed perfect-calibration diagonal: confidence [0.5..1.0] -> accuracy [0.5..1.0]
                 drawLine(
-                    color = emerald.copy(alpha = 0.58f),
+                    color = diagColor,
                     start = Offset(padLeft, padTop + h),
                     end = Offset(padLeft + w, padTop),
                     strokeWidth = 2.5f,
@@ -240,7 +252,7 @@ fun CalibrationCard(
                     drawPath(
                         path = curvePath,
                         color = cyan,
-                        style = Stroke(width = 3.5f, cap = StrokeCap.Round)
+                        style = curveStroke
                     )
                 }
 
@@ -250,15 +262,13 @@ fun CalibrationCard(
                     if (bin.count <= 0) continue
                     val x = padLeft + (((bin.meanConf - 0.50) / 0.50).toFloat().coerceIn(0f, 1f)) * w
                     val y = padTop + (1f - (bin.accuracy.toFloat().coerceIn(0f, 1f))) * h
-                    val alpha = if (bin.isSparse) 0.42f else 1.0f
-                    val nodeColor = if (bin.isSparse) amber else cyan
                     drawCircle(
-                        color = nodeColor.copy(alpha = alpha * 0.28f),
+                        color = if (bin.isSparse) amberSparseHalo else cyanNodeHalo,
                         radius = 12f,
                         center = Offset(x, y)
                     )
                     drawCircle(
-                        color = nodeColor.copy(alpha = alpha),
+                        color = if (bin.isSparse) amberSparseCore else cyan,
                         radius = 6f,
                         center = Offset(x, y)
                     )

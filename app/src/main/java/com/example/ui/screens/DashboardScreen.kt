@@ -14,12 +14,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.Casino
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Button
@@ -27,6 +29,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -43,6 +46,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.heightIn
 import com.example.core.data.UserLabState
@@ -51,10 +55,14 @@ import com.example.core.engine.CalibrationEngine
 import com.example.core.engine.ChronotypeAnalyzer
 import com.example.core.engine.CognitiveDomain
 import com.example.core.engine.CognitiveGameModule
+import com.example.core.engine.DailyComposerEngine
 import com.example.core.engine.LabRegistry
 import com.example.core.engine.MasteryScheduler
 import com.example.core.engine.MutatorEngine
+import com.example.core.engine.SessionPreset
+import com.example.core.engine.StemProgressEngine
 import com.example.core.engine.TelemetryEngine
+import java.util.Calendar
 import com.example.core.ui.BrainEvolutionView
 import com.example.core.ui.CalibrationCard
 import com.example.core.ui.ChronotypeCard
@@ -78,16 +86,37 @@ fun DashboardScreen(
     onStartDailyRoutine: () -> Unit,
     modifier: Modifier = Modifier,
     onStartRoulette: () -> Unit = {},
-    onOpenBlindSpot: (BlindSpot?) -> Unit = {}
+    onOpenBlindSpot: (BlindSpot?) -> Unit = {},
+    onOpenVault: () -> Unit = {},
+    selectedPreset: SessionPreset = SessionPreset.DAILY_5M,
+    onSelectPreset: (SessionPreset) -> Unit = {},
+    onStartPreset: (SessionPreset) -> Unit = {}
 ) {
     val isSpanish = state.language.isSpanish
     val nowMs = remember(state.sessions.size, state.calibrationRecords.size) { System.currentTimeMillis() }
+    val nowHour = remember(state.sessions.size) { Calendar.getInstance().get(Calendar.HOUR_OF_DAY) }
     val snapshot = remember(state.sessions) { state.snapshot(nowMs) }
     val telemetry = remember(state.sessions) { TelemetryEngine.buildSevenDaySeries(state.sessions, nowMs) }
     val fatigue = remember(state.sessions) { TelemetryEngine.evaluateFatigue(state.sessions, nowMs) }
     val chronotypeReport = remember(state.sessions) { ChronotypeAnalyzer.analyze(state.sessions) }
     val calibrationSummary = remember(state.calibrationRecords) { CalibrationEngine.summarize(state.calibrationRecords) }
     val retiredCount = remember(state.masteryStates, nowMs) { MasteryScheduler.retiredCount(state.masteryStates, nowMs) }
+    val stemProgressSummary = remember(state.stemExamRecords) { StemProgressEngine.summarizeAll(state.stemExamRecords) }
+    val composedPlan = remember(selectedPreset, snapshot, stemProgressSummary, state.masteryStates, state.calibrationRecords, chronotypeReport, state.mutatorsEnabled, nowHour) {
+        DailyComposerEngine.compose(
+            preset = selectedPreset,
+            nowHour = nowHour,
+            snapshot = snapshot,
+            modules = LabRegistry.modules,
+            stemProgress = stemProgressSummary,
+            masteryStates = state.masteryStates,
+            calibrationRecords = state.calibrationRecords,
+            chronotypeReport = chronotypeReport,
+            mutatorsAutoEnabled = state.mutatorsEnabled,
+            nowMs = nowMs,
+            seed = nowMs / 60_000L
+        )
+    }
     var showLabMetricsSheet by remember { mutableStateOf(false) }
     val cyan = MaterialTheme.colorScheme.primary
     val emerald = MaterialTheme.colorScheme.secondary
@@ -105,25 +134,49 @@ fun DashboardScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 12.dp)
+                        ) {
                             Text(
                                 text = "AXON-LAB",
                                 style = MaterialTheme.typography.headlineMedium,
-                                color = MaterialTheme.colorScheme.onBackground
+                                color = MaterialTheme.colorScheme.onBackground,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = if (isSpanish) "Entrenador cognitivo · 6 protocolos" else "Cognitive trainer · 6 protocols",
+                                text = if (isSpanish) "Entrenador cognitivo · 6 protocolos · 15 labs" else "Cognitive trainer · 6 protocols · 15 labs",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2
                             )
                         }
-                        DailyStreakPill(streakDays = state.streakDays, isSpanish = isSpanish)
+                        Row(
+                            modifier = Modifier.wrapContentWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            IconButton(
+                                onClick = onOpenVault,
+                                modifier = Modifier.testTag("dashboard_open_vault_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.History,
+                                    contentDescription = if (isSpanish) "Abrir bóveda de historial" else "Open history vault",
+                                    tint = cyan
+                                )
+                            }
+                            DailyStreakPill(
+                                streakDays = state.streakDays,
+                                isSpanish = isSpanish,
+                                modifier = Modifier.wrapContentWidth()
+                            )
+                        }
                     }
 
-                    LabSurfaceCard(
-                        borderColor = cyan.copy(alpha = 0.42f),
-                        backgroundColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.76f)
-                    ) {
+                    LabSurfaceCard {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -143,12 +196,92 @@ fun DashboardScreen(
                             isSpanish = isSpanish
                         )
                     }
+
+                    // Above-the-fold Quick-Launch Strip: primary glowing Ruleta 3m + compact Blind Spot pill
+                    val blindCount = calibrationSummary.blindSpots.size
+                    val coral = MaterialTheme.colorScheme.error
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            onClick = onStartRoulette,
+                            shape = RoundedCornerShape(14.dp),
+                            color = cyan,
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
+                            shadowElevation = 6.dp,
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("roulette_3min_button")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Casino,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.background,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = if (isSpanish) "Ruleta 3m" else "Roulette 3m",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.background
+                                )
+                            }
+                        }
+
+                        Surface(
+                            onClick = { onOpenBlindSpot(calibrationSummary.blindSpots.firstOrNull()) },
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (blindCount > 0) coral.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surface.copy(alpha = 0.8f),
+                            border = BorderStroke(
+                                1.dp,
+                                if (blindCount > 0) coral.copy(alpha = 0.55f) else cyan.copy(alpha = 0.20f)
+                            ),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("blind_spots_chip")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.WarningAmber,
+                                    contentDescription = null,
+                                    tint = if (blindCount > 0) coral else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = if (isSpanish) {
+                                        if (blindCount > 0) "Punto ciego · $blindCount" else "Punto ciego"
+                                    } else {
+                                        if (blindCount > 0) "Blind Spot · $blindCount" else "Blind Spot"
+                                    },
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight = if (blindCount > 0) FontWeight.Bold else FontWeight.Medium,
+                                        fontFeatureSettings = "tnum"
+                                    ),
+                                    color = if (blindCount > 0) coral else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
             // Global Index + 6-Axis Hexagonal Radar
             item {
-                LabSurfaceCard(borderColor = cyan.copy(alpha = 0.35f)) {
+                LabSurfaceCard {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -220,6 +353,7 @@ fun DashboardScreen(
                         ) {
                             CognitiveRadarChart(
                                 domainScores = snapshot.domainScores,
+                                isSpanish = isSpanish,
                                 modifier = Modifier.fillMaxSize().padding(12.dp)
                             )
                             Text("WM", style = MaterialTheme.typography.labelSmall, color = CognitiveDomain.WORKING_MEMORY.accentColor(), modifier = Modifier.align(Alignment.TopCenter))
@@ -261,10 +395,60 @@ fun DashboardScreen(
                 )
             }
 
-            // Daily 5-min Routine CTA + Roulette 3 min + Blind Spots launcher
+            // Adaptive Session Composer Presets + Daily 5-min Routine CTA + Roulette 3 min
             item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SessionPreset.entries.forEach { preset ->
+                        FilterChip(
+                            selected = selectedPreset == preset,
+                            onClick = { onSelectPreset(preset) },
+                            label = {
+                                Text(
+                                    text = preset.id,
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        fontWeight = if (selectedPreset == preset) FontWeight.Bold else FontWeight.Medium
+                                    )
+                                )
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("composer_preset_${preset.id}"),
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = cyan.copy(alpha = 0.22f),
+                                selectedLabelColor = cyan
+                            )
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                    border = BorderStroke(1.dp, cyan.copy(alpha = 0.28f)),
+                    modifier = Modifier.fillMaxWidth().testTag("composer_preview_chip")
+                ) {
+                    Text(
+                        text = "${composedPlan.summaryLine(isSpanish)} · ${composedPlan.guidance.label(isSpanish)}",
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
                 Button(
-                    onClick = onStartDailyRoutine,
+                    onClick = {
+                        if (selectedPreset == SessionPreset.DAILY_5M) {
+                            onStartDailyRoutine()
+                        } else {
+                            onStartPreset(selectedPreset)
+                        }
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(58.dp)
@@ -278,59 +462,13 @@ fun DashboardScreen(
                     Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(22.dp))
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = if (isSpanish) "Entrenamiento Diario (5 min)" else "Daily Training (5 min)",
+                        text = if (selectedPreset == SessionPreset.DAILY_5M) {
+                            if (isSpanish) "Entrenamiento Diario (5 min)" else "Daily Training (5 min)"
+                        } else {
+                            if (isSpanish) "Iniciar Sesión (${selectedPreset.label(true)})" else "Start Session (${selectedPreset.label(false)})"
+                        },
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold
-                    )
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    OutlinedButton(
-                        onClick = onStartRoulette,
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
-                            .testTag("roulette_3min_button"),
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Icon(Icons.Rounded.Casino, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = if (isSpanish) "Ruleta 3 min" else "Roulette 3 min",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    val blindCount = calibrationSummary.blindSpots.size
-                    val coral = MaterialTheme.colorScheme.error
-                    FilterChip(
-                        selected = blindCount > 0,
-                        onClick = { onOpenBlindSpot(calibrationSummary.blindSpots.firstOrNull()) },
-                        leadingIcon = {
-                            Icon(
-                                Icons.Rounded.WarningAmber,
-                                contentDescription = null,
-                                tint = if (blindCount > 0) coral else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        },
-                        label = {
-                            Text(
-                                text = if (isSpanish) "Ciegos ($blindCount)" else "Blind Spots ($blindCount)",
-                                style = MaterialTheme.typography.labelMedium
-                            )
-                        },
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("blind_spots_chip"),
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = coral.copy(alpha = 0.16f),
-                            selectedLabelColor = coral
-                        )
                     )
                 }
                 Spacer(modifier = Modifier.height(4.dp))
@@ -365,7 +503,7 @@ fun DashboardScreen(
                 }
             }
 
-            items(LabRegistry.modules, key = { it.id }) { module ->
+            items(LabRegistry.modules, key = { it.id }, contentType = { "cognitive_module_card" }) { module ->
                 val accent = module.domain.accentColor()
                 val score = snapshot.domainScores[module.domain] ?: 0.0
                 val diff = state.difficultyFor(module.id)
@@ -437,7 +575,8 @@ fun DashboardScreen(
                             text = "${score.roundToInt()}%",
                             style = MaterialTheme.typography.titleLarge.copy(
                                 fontFamily = JetBrainsMonoFontFamily,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                fontFeatureSettings = "tnum"
                             ),
                             color = accent
                         )

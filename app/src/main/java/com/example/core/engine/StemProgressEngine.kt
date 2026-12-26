@@ -22,7 +22,11 @@ enum class StemLabId(
     PHYSIO("stem_physio_lab", "PHYSIO-LAB", "Fisiología Cuantitativa", "Quantitative Physiology"),
     ACH("stem_ach_deduce", "ACH-DEDUCE", "Hipótesis (Heuer ACH)", "Competing Hypotheses"),
     DIALECTICA("stem_dialectica", "DIALECTICA", "Lógica y Falacias", "Logic & Fallacies"),
-    FERMI("stem_fermi_bench", "FERMI-BENCH", "Estimación Fermi", "Fermi Estimation");
+    FERMI("stem_fermi_bench", "FERMI-BENCH", "Estimación Fermi", "Fermi Estimation"),
+    SHANNON("stem_shannon_lab", "SHANNON-LAB", "Teoría de Información", "Information Theory"),
+    GRAPH("stem_graph_lab", "GRAPH-LAB", "Grafos y Flujo", "Graphs & Network Flow"),
+    DYN_SYS("stem_dyn_sys", "DYN-SYS", "Sistemas Dinámicos", "Dynamical Systems"),
+    SIGNALS("stem_signals_lab", "SIGNALS-LAB", "Señales y Fourier DFT", "Signals & Fourier DFT");
 
     fun title(isSpanish: Boolean): String = if (isSpanish) titleEs else titleEn
 

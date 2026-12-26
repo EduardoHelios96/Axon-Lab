@@ -247,6 +247,54 @@ object ParadoxRegistry {
             0,
             "t = NAND(A,B), x = NAND(A,t), y = NAND(B,t), XOR = NAND(x,y). Exacto en las 4 filas de verdad.",
             "t = NAND(A,B), x = NAND(A,t), y = NAND(B,t), XOR = NAND(x,y). Verified over all 4 truth-table rows."
+        ),
+        ParadoxChallenge(
+            StemLabId.SHANNON,
+            "Hamming Extendido (8,4) SECDED",
+            "Extended Hamming (8,4) SECDED",
+            "Hamming (7,4) corrige 1 bit, pero si ocurren 2 errores de bit, ¿qué logra añadir un 8.º bit de paridad global?",
+            "Hamming (7,4) corrects 1 bit, but when 2 bits flip, what does adding an 8th overall parity bit achieve?",
+            listOf("Detecta el doble error sin miscorregir", "Corrige ambos errores automáticamente"),
+            listOf("Detects double error without miscorrecting", "Automatically corrects both bit flips"),
+            0,
+            "Con 2 errores el síndrome (s4,s2,s1) ≠ 0 pero la paridad global de 8 bits queda en 0 (par). SECDED marca doble error en lugar de invertir un 3.er bit.",
+            "With 2 flips, syndrome (s4,s2,s1) ≠ 0 while 8-bit overall parity stays 0 (even). SECDED flags a double error instead of corrupting a 3rd bit."
+        ),
+        ParadoxChallenge(
+            StemLabId.GRAPH,
+            "Trampa de Arista Negativa (Dijkstra)",
+            "Negative-Edge Dijkstra Trap",
+            "Grafo S→A (3), S→B (5), B→A (−4), A→T (1). ¿Qué costo reporta Dijkstra greedy vs. el camino real (Bellman-Ford)?",
+            "Graph S→A (3), S→B (5), B→A (−4), A→T (1). What cost does greedy Dijkstra lock vs. true shortest path (Bellman-Ford)?",
+            listOf("Dijkstra: 4 vs. Bellman-Ford: 2", "Ambos reportan 4"),
+            listOf("Dijkstra: 4 vs. Bellman-Ford: 2", "Both report 4"),
+            0,
+            "Dijkstra cierra A con dist=3 y obtiene S→A→T = 4. Bellman-Ford relaja B→A (−4) y halla S→B→A→T = 5−4+1 = 2.",
+            "Greedy Dijkstra locks A at dist=3 giving S→A→T = 4. Bellman-Ford relaxes B→A (−4) yielding S→B→A→T = 5−4+1 = 2."
+        ),
+        ParadoxChallenge(
+            StemLabId.DYN_SYS,
+            "Explosión de Energía de Euler",
+            "Euler Center Energy Blow-Up",
+            "Para el oscilador armónico conservativo (ẋ=y, ẏ=−x), ¿qué ocurre con la energía Hₙ tras n pasos de Euler explícito con paso h?",
+            "For the conservative harmonic center (ẋ=y, ẏ=−x), what happens to energy Hₙ after n Forward Euler steps of size h?",
+            listOf("Crece exactamente como (1 + h²)ⁿ · H₀", "Se conserva exactamente igual a H₀"),
+            listOf("Grows exactly as (1 + h²)ⁿ · H₀", "Conserves H₀ identically"),
+            0,
+            "Euler actualiza xₙ₊₁=xₙ+h·yₙ, yₙ₊₁=yₙ−h·xₙ ⇒ xₙ₊₁²+yₙ₊₁²=(1+h²)(xₙ²+yₙ²). Mientras RK4 preserva H, Euler inyecta energía espuria.",
+            "Euler updates xₙ₊₁=xₙ+h·yₙ, yₙ₊₁=yₙ−h·xₙ ⇒ xₙ₊₁²+yₙ₊₁²=(1+h²)(xₙ²+yₙ²). While RK4 preserves H, Euler injects spurious energy."
+        ),
+        ParadoxChallenge(
+            StemLabId.SIGNALS,
+            "Punto Ciego de Nyquist Exacto",
+            "Exact-Nyquist Blind Spot",
+            "Una onda sin(2πft) muestreada en el límite exacto fₛ = 2f lee [0, 0, 0, ...], y f = 0.8fₛ parece idéntica a qué frecuencia?",
+            "A wave sin(2πft) sampled at exact fₛ = 2f reads [0, 0, 0, ...], and f = 0.8fₛ aliases identically to which frequency?",
+            listOf("0.2 fₛ (exige fₛ > 2f_max estricto)", "0.8 fₛ (basta fₛ ≥ 2f_max)"),
+            listOf("0.2 fₛ (requires strict fₛ > 2f_max)", "0.8 fₛ (fₛ ≥ 2f_max suffices)"),
+            0,
+            "En tₖ=k/(2f), sin(πk)=0 siempre. Además, f_alias=|0.8fₛ−fₛ·round(0.8)|=0.2fₛ (efecto rueda de carreta).",
+            "At tₖ=k/(2f), sin(πk)=0 identically. Meanwhile f_alias=|0.8fₛ−fₛ·round(0.8)|=0.2fₛ (wagon-wheel effect)."
         )
     )
 

@@ -15,7 +15,10 @@ class IsomorphismGraphTest {
     @Test
     fun allEdgesReferenceValidDistinctLabsAndCompleteCopy() {
         val validLabs = StemLabId.entries.toSet()
-        assertTrue("Expected at least 8 isomorphism edges", IsomorphismGraph.edges.size >= 8)
+        assertTrue("Expected at least 12 isomorphism edges", IsomorphismGraph.edges.size >= 12)
+        val ids = IsomorphismGraph.edges.map { it.id }.toSet()
+        assertTrue("Missing iso_dynsys_matrix", "iso_dynsys_matrix" in ids)
+        assertTrue("Missing iso_signals_shannon", "iso_signals_shannon" in ids)
         val seenIds = mutableSetOf<String>()
 
         for (edge in IsomorphismGraph.edges) {

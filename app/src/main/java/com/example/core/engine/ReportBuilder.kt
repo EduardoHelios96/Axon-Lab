@@ -173,6 +173,41 @@ object ReportBuilder {
             }
         }
 
+        val selfExp = SelfExpEngine.analyze(sessions, calibrationRecords)
+        sb.appendLine()
+        if (isSpanish) {
+            sb.appendLine("## Auto-Laboratorio N=1 (Observacional)")
+            sb.appendLine()
+            sb.appendLine("_${selfExp.disclaimerEs} Umbral Bonferroni: α_adj = `${"%.4f".format(Locale.US, selfExp.bonferroniAlpha)}` (k=${selfExp.covariatesEvaluated})._")
+            sb.appendLine()
+        } else {
+            sb.appendLine("## N=1 Self-Lab (Observational)")
+            sb.appendLine()
+            sb.appendLine("_${selfExp.disclaimerEn} Bonferroni threshold: α_adj = `${"%.4f".format(Locale.US, selfExp.bonferroniAlpha)}` (k=${selfExp.covariatesEvaluated})._")
+            sb.appendLine()
+        }
+        if (!selfExp.hasAnyValue) {
+            sb.appendLine(
+                if (isSpanish) {
+                    "> Muestras de contexto pendientes: registra check-ins pre-sesión (`n≥10` para Pearson r, `n≥5` por grupo para Cohen's d)."
+                } else {
+                    "> Not enough context samples yet: log pre-session check-ins (`n≥10` for Pearson r, `n≥5` per group for Cohen's d)."
+                }
+            )
+        } else {
+            selfExp.items.forEach { item ->
+                when (val res = item.result) {
+                    is EffectResult.Value -> {
+                        val symbol = if (item.kind == EffectKind.PEARSON_R) "r" else "d"
+                        val sign = if (res.estimate >= 0.0) "+" else ""
+                        val nText = if (item.kind == EffectKind.PEARSON_R) "n=${res.nGroup1}" else "n₁=${res.nGroup1}, n₀=${res.nGroup0}"
+                        sb.appendLine("- **${item.label(isSpanish)}:** `$symbol = $sign${"%.2f".format(Locale.US, res.estimate)}` ($nText)")
+                    }
+                    is EffectResult.InsufficientData -> Unit
+                }
+            }
+        }
+
         sb.appendLine()
         if (isSpanish) {
             sb.appendLine("_Nota científica: transferencia cercana demostrada; transferencia lejana no garantizada. Generado 100% offline._")

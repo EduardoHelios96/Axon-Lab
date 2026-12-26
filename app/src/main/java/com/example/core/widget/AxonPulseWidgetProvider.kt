@@ -41,6 +41,7 @@ class AxonPulseWidgetProvider : AppWidgetProvider() {
         const val ACTION_ROULETTE = "ROULETTE"
         const val ACTION_BLIND_SPOT = "BLIND_SPOT"
         const val ACTION_DASHBOARD = "DASHBOARD"
+        const val ACTION_DAILY_5M = "DAILY_5M"
     }
 }
 

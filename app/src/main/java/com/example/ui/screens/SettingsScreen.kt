@@ -29,11 +29,13 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DoNotDisturbOn
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.OfflineBolt
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material.icons.rounded.Vibration
@@ -62,7 +64,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.core.data.AppLanguage
+import com.example.core.data.BackupImportPreview
 import com.example.core.data.UserLabState
+import com.example.core.engine.BackupStatus
 import com.example.core.engine.StemReadoutScale
 import com.example.core.notify.DailyReminderScheduler
 import com.example.core.ui.LabSurfaceCard
@@ -78,6 +82,7 @@ fun SettingsScreen(
     onZeroDistractionToggle: (Boolean) -> Unit,
     onAmbientParticlesToggle: (Boolean) -> Unit,
     onOledModeToggle: (Boolean) -> Unit = {},
+    onPrefer120HzToggle: (Boolean) -> Unit = {},
     onStemReadoutScaleChange: (StemReadoutScale) -> Unit,
     onMutatorsToggle: (Boolean) -> Unit = {},
     onParadoxSandboxToggle: (Boolean) -> Unit = {},
@@ -89,7 +94,12 @@ fun SettingsScreen(
     onImportBackup: (Uri) -> Unit,
     onExportMonthlyReport: (Uri) -> Unit,
     onResetProgress: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onPreSessionCheckToggle: (Boolean) -> Unit = {},
+    onOpenVault: () -> Unit = {},
+    importPreview: BackupImportPreview? = null,
+    onConfirmImportBackup: (merge: Boolean) -> Unit = {},
+    onDismissImportPreview: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val isSpanish = state.language.isSpanish
@@ -157,6 +167,83 @@ fun SettingsScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showResetDialog = false }) {
+                    Text(if (isSpanish) "Cancelar" else "Cancel")
+                }
+            }
+        )
+    }
+
+    if (importPreview != null) {
+        val ver = importPreview.verification
+        val statusColor = when (ver.status) {
+            BackupStatus.VALID -> emerald
+            BackupStatus.LEGACY_NO_CHECKSUM -> MaterialTheme.colorScheme.tertiary
+            BackupStatus.CHECKSUM_MISMATCH, BackupStatus.MALFORMED -> coral
+        }
+        AlertDialog(
+            onDismissRequest = onDismissImportPreview,
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = {
+                Text(
+                    text = if (isSpanish) "Vista previa de respaldo" else "Backup Import Preview",
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = ver.status.label(isSpanish),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = statusColor,
+                        fontWeight = FontWeight.Bold
+                    )
+                    if (ver.canImport && importPreview.sanitized != null) {
+                        val d = importPreview.diff
+                        Text(
+                            text = if (isSpanish) {
+                                "Esquema: v${ver.schemaVersion}\nEntrantes: ${d.incomingCount} · Nuevos: ${d.newCount} · Duplicados: ${d.duplicateCount}"
+                            } else {
+                                "Schema: v${ver.schemaVersion}\nIncoming: ${d.incomingCount} · New: ${d.newCount} · Duplicates: ${d.duplicateCount}"
+                            },
+                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = JetBrainsMonoFontFamily),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        Text(
+                            text = if (isSpanish) {
+                                "Importación bloqueada para proteger tu historial local."
+                            } else {
+                                "Import blocked to protect your local history."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = coral
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (ver.canImport) {
+                        OutlinedButton(
+                            onClick = { onConfirmImportBackup(false) },
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("backup_replace_button")
+                        ) {
+                            Text(if (isSpanish) "Reemplazar" else "Replace")
+                        }
+                        Button(
+                            onClick = { onConfirmImportBackup(true) },
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("backup_merge_button")
+                        ) {
+                            Text(if (isSpanish) "Fusionar" else "Merge")
+                        }
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = onDismissImportPreview,
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("backup_cancel_button")
+                ) {
                     Text(if (isSpanish) "Cancelar" else "Cancel")
                 }
             }
@@ -247,6 +334,16 @@ fun SettingsScreen(
                         Icon(Icons.Rounded.Description, contentDescription = null)
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(if (isSpanish) "Exportar Informe Mensual (.md)" else "Export Monthly Report (.md)")
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = onOpenVault,
+                        modifier = Modifier.fillMaxWidth().height(48.dp).testTag("settings_open_vault_button"),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Icon(Icons.Rounded.History, contentDescription = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(if (isSpanish) "Abrir Bóveda de Historial (N=1)" else "Open History Vault (N=1)")
                     }
                     if (!backupMessage.isNullOrBlank()) {
                         Spacer(modifier = Modifier.height(8.dp))
@@ -604,6 +701,43 @@ fun SettingsScreen(
                     Spacer(modifier = Modifier.height(14.dp))
 
                     Row(
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.weight(1f).padding(end = 8.dp)
+                        ) {
+                            Icon(Icons.Rounded.Speed, contentDescription = null, tint = emerald)
+                            Column {
+                                Text(
+                                    text = if (isSpanish) "Preferir 120 Hz" else "Prefer 120 Hz refresh",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onBackground
+                                )
+                                Text(
+                                    text = if (isSpanish) {
+                                        "Solicita la mayor tasa de refresco en la resolución física actual"
+                                    } else {
+                                        "Requests highest supported refresh rate at current physical resolution"
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Switch(
+                            checked = state.prefer120HzEnabled,
+                            onCheckedChange = onPrefer120HzToggle,
+                            modifier = Modifier.testTag("prefer_120hz_switch")
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
@@ -677,9 +811,9 @@ fun SettingsScreen(
                             )
                             Text(
                                 text = if (isSpanish) {
-                                    "Vista previa dev de las 11 paradojas sin alterar maestría"
+                                    "Vista previa dev de las 15 paradojas sin alterar maestría"
                                 } else {
-                                    "Dev preview for all 11 paradoxes without altering mastery"
+                                    "Dev preview for all 15 paradoxes without altering mastery"
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -689,6 +823,36 @@ fun SettingsScreen(
                             checked = state.paradoxSandboxUnlocked,
                             onCheckedChange = onParadoxSandboxToggle,
                             modifier = Modifier.testTag("paradox_sandbox_switch")
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text(
+                                text = if (isSpanish) "Check-in previo a sesión (N=1)" else "Pre-session check-in (N=1)",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onBackground
+                            )
+                            Text(
+                                text = if (isSpanish) {
+                                    "Tira opcional de 2 s (sueño, alerta, ejercicio, cafeína) · local"
+                                } else {
+                                    "Optional 2s strip (sleep, alertness, exercise, caffeine) · local"
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = state.preSessionCheckEnabled,
+                            onCheckedChange = onPreSessionCheckToggle,
+                            modifier = Modifier.testTag("pre_session_check_switch")
                         )
                     }
                 }
@@ -701,16 +865,16 @@ fun SettingsScreen(
                         Icon(Icons.Rounded.OfflineBolt, contentDescription = null, tint = emerald)
                         Column {
                             Text(
-                                text = "AXON-LAB v0.13 • Offline-First",
+                                text = "AXON-LAB v0.18 • Offline-First",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.onBackground,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
                                 text = if (isSpanish) {
-                                    "6 protocolos + 11 Labs STEM · DataStore local · Sin anuncios."
+                                    "6 protocolos + 15 Labs STEM · DataStore local · Sin anuncios."
                                 } else {
-                                    "6 protocols + 11 STEM Labs · Local DataStore · Zero ads."
+                                    "6 protocols + 15 STEM Labs · Local DataStore · Zero ads."
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant

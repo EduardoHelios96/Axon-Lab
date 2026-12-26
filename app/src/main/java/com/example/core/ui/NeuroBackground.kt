@@ -11,13 +11,19 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import com.example.ui.theme.LabBgDeep
 import com.example.ui.theme.LabCyan
 import com.example.ui.theme.LabEmerald
@@ -29,11 +35,13 @@ import kotlin.math.sqrt
 
 private const val NODE_COUNT = 18
 private const val CONNECTION_DIST_RATIO = 0.30f
+private const val ALPHA_BUCKETS = 8
 
 /**
  * Lightweight 120Hz-safe atmospheric Neuro-Lab backdrop.
- * Deep midnight radial vignette (#0B1020 -> #050812) with a subtle drifting synaptic
- * constellation. All coordinate buffers and gradient brushes are cached outside onDraw.
+ * Deep midnight radial vignette (#0B1020 -> #050812) or true #000000 OLED surface,
+ * with a subtle drifting synaptic constellation that pauses cleanly on ON_STOP.
+ * All coordinate buffers, colors, and gradient brushes are cached outside onDraw.
  */
 @Composable
 fun NeuroBackground(
@@ -42,7 +50,25 @@ fun NeuroBackground(
     oledModeEnabled: Boolean = false,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val phase = if (ambientParticlesEnabled) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var isLifecycleActive by remember {
+        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START, Lifecycle.Event.ON_RESUME -> isLifecycleActive = true
+                Lifecycle.Event.ON_STOP, Lifecycle.Event.ON_DESTROY -> isLifecycleActive = false
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val shouldTick = ambientParticlesEnabled && isLifecycleActive
+    val phase = if (shouldTick) {
         val transition = rememberInfiniteTransition(label = "neuro_bg")
         val anim by transition.animateFloat(
             initialValue = 0f,
@@ -106,10 +132,20 @@ fun NeuroBackground(
 
     val deepMidnight = remember { Color(0xFF050812) }
     val glowTop = remember { Color(0xFF111C38) }
-    val lineColorCyan = remember { LabCyan.copy(alpha = 0.075f) }
-    val lineColorEmerald = remember { LabEmerald.copy(alpha = 0.065f) }
     val nodeColorCyan = remember { LabCyan.copy(alpha = 0.16f) }
     val nodeColorEmerald = remember { LabEmerald.copy(alpha = 0.14f) }
+    val nodeHaloCyan = remember { LabCyan.copy(alpha = 0.16f * 0.45f) }
+    val nodeHaloEmerald = remember { LabEmerald.copy(alpha = 0.14f * 0.45f) }
+    val cyanLinePalette = remember {
+        Array(ALPHA_BUCKETS) { idx ->
+            LabCyan.copy(alpha = 0.075f * ((idx + 1).toFloat() / ALPHA_BUCKETS))
+        }
+    }
+    val emeraldLinePalette = remember {
+        Array(ALPHA_BUCKETS) { idx ->
+            LabEmerald.copy(alpha = 0.065f * ((idx + 1).toFloat() / ALPHA_BUCKETS))
+        }
+    }
 
     Box(modifier = modifier.fillMaxSize()) {
         Spacer(
@@ -129,23 +165,19 @@ fun NeuroBackground(
 
                     onDrawBehind {
                         if (oledModeEnabled) {
-                            // Pixel-off pure black AMOLED surface (no vignette fill)
                             drawRect(color = OledBgPure, size = size)
                         } else {
-                            // Deep midnight radial vignette (#0B1020 -> #050812)
                             drawRect(brush = bgBrush, size = size)
                         }
 
-                        if (!ambientParticlesEnabled) return@onDrawBehind
+                        if (!shouldTick) return@onDrawBehind
 
-                        // Update pre-allocated node positions smoothly
                         for (i in 0 until NODE_COUNT) {
                             val p = phase * speedMult[i] + i * 0.9f
                             curX[i] = (baseX[i] + cos(p) * ampX[i]) * w
                             curY[i] = (baseY[i] + sin(p) * ampY[i]) * h
                         }
 
-                        // Faint synaptic links
                         for (i in 0 until NODE_COUNT) {
                             val x1 = curX[i]
                             val y1 = curY[i]
@@ -154,10 +186,15 @@ fun NeuroBackground(
                                 val dy = y1 - curY[j]
                                 val distSq = dx * dx + dy * dy
                                 if (distSq < thresholdSq) {
-                                    val factor = 1f - (sqrt(distSq) / thresholdPx)
-                                    val baseColor = if (nodeIsEmerald[i] || nodeIsEmerald[j]) lineColorEmerald else lineColorCyan
+                                    val factor = (1f - (sqrt(distSq) / thresholdPx)).coerceIn(0f, 0.999f)
+                                    val bucket = (factor * ALPHA_BUCKETS).toInt().coerceIn(0, ALPHA_BUCKETS - 1)
+                                    val lineColor = if (nodeIsEmerald[i] || nodeIsEmerald[j]) {
+                                        emeraldLinePalette[bucket]
+                                    } else {
+                                        cyanLinePalette[bucket]
+                                    }
                                     drawLine(
-                                        color = baseColor.copy(alpha = baseColor.alpha * factor),
+                                        color = lineColor,
                                         start = Offset(x1, y1),
                                         end = Offset(curX[j], curY[j]),
                                         strokeWidth = 1.2f
@@ -166,12 +203,19 @@ fun NeuroBackground(
                             }
                         }
 
-                        // Subtle drifting nodes
                         for (i in 0 until NODE_COUNT) {
-                            val c = if (nodeIsEmerald[i]) nodeColorEmerald else nodeColorCyan
+                            val isEm = nodeIsEmerald[i]
                             val center = Offset(curX[i], curY[i])
-                            drawCircle(color = c.copy(alpha = c.alpha * 0.45f), radius = 8f, center = center)
-                            drawCircle(color = c, radius = 2.6f, center = center)
+                            drawCircle(
+                                color = if (isEm) nodeHaloEmerald else nodeHaloCyan,
+                                radius = 8f,
+                                center = center
+                            )
+                            drawCircle(
+                                color = if (isEm) nodeColorEmerald else nodeColorCyan,
+                                radius = 2.6f,
+                                center = center
+                            )
                         }
                     }
                 }

@@ -24,6 +24,10 @@ object StemLabRegistry {
     const val ID_ACH = "stem_ach_deduce"
     const val ID_DIALECTICA = "stem_dialectica"
     const val ID_FERMI = "stem_fermi_bench"
+    const val ID_SHANNON = "stem_shannon_lab"
+    const val ID_GRAPH = "stem_graph_lab"
+    const val ID_DYN_SYS = "stem_dyn_sys"
+    const val ID_SIGNALS = "stem_signals_lab"
 
     val labs: List<StemLabSpec> = listOf(
         StemLabSpec(ID_OPTIK, "OPTIK-0", BilingualText("Óptica Geométrica", "Geometric Optics"), BilingualText("Reflexión, Ley de Snell y Reflexión Total Interna (TIR).", "Reflection, Snell's Law, and Total Internal Reflection (TIR)."), 0xFFFBBF24, BilingualText("Activo · v0.7", "Live · v0.7")),
@@ -36,6 +40,10 @@ object StemLabRegistry {
         StemLabSpec(ID_ACH, "ACH-DEDUCE", BilingualText("Hipótesis (Heuer ACH)", "Competing Hypotheses"), BilingualText("Falsación, sesgo de confirmación y diagnosticidad D.", "Falsification ranking, bias-gap alert & diagnosticity D."), 0xFFFB7185, BilingualText("Activo · v0.11", "Live · v0.11")),
         StemLabSpec(ID_DIALECTICA, "DIALECTICA", BilingualText("Lógica y Falacias", "Logic & Fallacies"), BilingualText("Validez 2^k, contraejemplos y 28 extractos estructurales.", "2^k validity, counterexamples & 28 defect excerpts."), 0xFFA78BFA, BilingualText("Activo · v0.11", "Live · v0.11")),
         StemLabSpec(ID_FERMI, "FERMI-BENCH", BilingualText("Estimación Fermi", "Fermi Estimation"), BilingualText("Intervalos log10 Winkler (CI 80/90%) y análisis SI.", "Log10 Winkler intervals (80/90% CI) & SI checker."), 0xFFFBBF24, BilingualText("Activo · v0.11", "Live · v0.11")),
+        StemLabSpec(ID_SHANNON, "SHANNON-LAB", BilingualText("Teoría de Información", "Information Theory"), BilingualText("Entropía, KL, Huffman (Kraft) y Hamming (7,4).", "Entropy, KL divergence, Huffman (Kraft) & Hamming (7,4)."), 0xFF38BDF8, BilingualText("Activo · v0.15", "Live · v0.15")),
+        StemLabSpec(ID_GRAPH, "GRAPH-LAB", BilingualText("Grafos y Flujo", "Graphs & Network Flow"), BilingualText("Dijkstra, Kahn DAG y Edmonds-Karp Máx-Flujo/Corte-Mín.", "Dijkstra, Kahn DAG & Edmonds-Karp Max-Flow/Min-Cut."), 0xFF34D399, BilingualText("Activo · v0.15", "Live · v0.15")),
+        StemLabSpec(ID_DYN_SYS, "DYN-SYS", BilingualText("Sistemas Dinámicos", "Dynamical Systems"), BilingualText("ODEs RK4 vs. Euler, retratos de fase, Lyapunov y bifurcación.", "RK4 vs. Euler ODEs, phase portraits, Lyapunov & bifurcation."), 0xFF22D3EE, BilingualText("Activo · v0.17", "Live · v0.17")),
+        StemLabSpec(ID_SIGNALS, "SIGNALS-LAB", BilingualText("Señales y Fourier DFT", "Signals & Fourier DFT"), BilingualText("DFT/IDFT, Nyquist-Shannon, aliasing, Parseval y Hann.", "DFT/IDFT, Nyquist-Shannon, aliasing, Parseval & Hann."), 0xFFFBBF24, BilingualText("Activo · v0.17", "Live · v0.17")),
         StemLabSpec(
             id = "stem_logic_gates",
             code = "LOG-01",

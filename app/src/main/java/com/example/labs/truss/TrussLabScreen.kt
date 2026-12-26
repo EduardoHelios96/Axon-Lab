@@ -185,6 +185,18 @@ fun TrussLabScreen(
         model.joints.associate { j -> j.id to textMeasurer.measure(j.id, style = labelStyle) }
     }
     val pinPath = remember { Path() }
+    val supportStroke = remember { Stroke(width = 2.5f) }
+    val hiddenMemberColor = remember(cyan) { cyan.copy(alpha = 0.55f) }
+    val zeroForceColor = remember(slate) { slate.copy(alpha = 0.55f) }
+    val pinFillColor = remember(cyan) { cyan.copy(alpha = 0.25f) }
+    val rollerFillColor = remember(amber) { amber.copy(alpha = 0.25f) }
+    val jointMap = remember(model) { model.joints.associateBy { it.id } }
+    val trussMinX = remember(model) { model.joints.minOf { it.x }.toFloat() }
+    val trussMaxX = remember(model) { model.joints.maxOf { it.x }.toFloat() }
+    val trussMinY = remember(model) { model.joints.minOf { it.y }.toFloat() }
+    val trussMaxY = remember(model) { model.joints.maxOf { it.y }.toFloat() }
+    val trussSpanX = (trussMaxX - trussMinX).coerceAtLeast(1f)
+    val trussSpanY = (trussMaxY - trussMinY).coerceAtLeast(1f)
 
     fun commitExamGuess(choice: ForceKind, confidence: Double) {
         val current = examQueue[examIdx]
@@ -352,25 +364,17 @@ fun TrussLabScreen(
                                 .aspectRatio(1.45f)
                                 .testTag("truss_canvas")
                         ) {
-                            val minX = model.joints.minOf { it.x }.toFloat()
-                            val maxX = model.joints.maxOf { it.x }.toFloat()
-                            val minY = model.joints.minOf { it.y }.toFloat()
-                            val maxY = model.joints.maxOf { it.y }.toFloat()
-                            val spanX = (maxX - minX).coerceAtLeast(1f)
-                            val spanY = (maxY - minY).coerceAtLeast(1f)
-
                             val padX = size.width * 0.14f
                             val padY = size.height * 0.22f
-                            val scale = minOf((size.width - 2f * padX) / spanX, (size.height - 2f * padY) / spanY)
-                            val offsetX = (size.width - spanX * scale) / 2f
-                            val offsetY = (size.height - spanY * scale) / 2f + size.height * 0.04f
+                            val scale = minOf((size.width - 2f * padX) / trussSpanX, (size.height - 2f * padY) / trussSpanY)
+                            val offsetX = (size.width - trussSpanX * scale) / 2f
+                            val offsetY = (size.height - trussSpanY * scale) / 2f + size.height * 0.04f
 
                             fun toScreen(x: Double, y: Double): Offset = Offset(
-                                x = offsetX + (x.toFloat() - minX) * scale,
-                                y = offsetY + (maxY - y.toFloat()) * scale
+                                x = offsetX + (x.toFloat() - trussMinX) * scale,
+                                y = offsetY + (trussMaxY - y.toFloat()) * scale
                             )
 
-                            val jointMap = model.joints.associateBy { it.id }
                             val hideForces = (mode == StemMode.EXAM) || (quizMode && !revealQuiz)
 
                             solution.memberForces.forEach { mf ->
@@ -381,10 +385,10 @@ fun TrussLabScreen(
                                 val isTarget = mf.memberId == activeExamMemberId
                                 val mColor = when {
                                     isTarget -> amber
-                                    hideForces -> cyan.copy(alpha = 0.55f)
+                                    hideForces -> hiddenMemberColor
                                     mf.kind == ForceKind.TENSION -> emerald
                                     mf.kind == ForceKind.COMPRESSION -> coral
-                                    else -> slate.copy(alpha = 0.55f)
+                                    else -> zeroForceColor
                                 }
                                 drawLine(
                                     color = mColor,
@@ -404,8 +408,8 @@ fun TrussLabScreen(
                                         pinPath.lineTo(p.x - 16f, p.y + 28f)
                                         pinPath.lineTo(p.x + 16f, p.y + 28f)
                                         pinPath.close()
-                                        drawPath(pinPath, cyan.copy(alpha = 0.25f))
-                                        drawPath(pinPath, cyan, style = Stroke(width = 2.5f))
+                                        drawPath(pinPath, pinFillColor)
+                                        drawPath(pinPath, cyan, style = supportStroke)
                                     }
                                     SupportType.ROLLER_Y, SupportType.ROLLER_X -> {
                                         pinPath.reset()
@@ -413,8 +417,8 @@ fun TrussLabScreen(
                                         pinPath.lineTo(p.x - 16f, p.y + 24f)
                                         pinPath.lineTo(p.x + 16f, p.y + 24f)
                                         pinPath.close()
-                                        drawPath(pinPath, amber.copy(alpha = 0.25f))
-                                        drawPath(pinPath, amber, style = Stroke(width = 2.5f))
+                                        drawPath(pinPath, rollerFillColor)
+                                        drawPath(pinPath, amber, style = supportStroke)
                                         drawCircle(amber, radius = 4f, center = Offset(p.x - 8f, p.y + 30f))
                                         drawCircle(amber, radius = 4f, center = Offset(p.x + 8f, p.y + 30f))
                                     }
@@ -438,7 +442,7 @@ fun TrussLabScreen(
                             model.joints.forEach { j ->
                                 val p = toScreen(j.x, j.y)
                                 drawCircle(bgDeep, radius = 12f, center = p)
-                                drawCircle(Color.White, radius = 11f, center = p, style = Stroke(width = 2.5f))
+                                drawCircle(Color.White, radius = 11f, center = p, style = supportStroke)
                                 val measured = jointLabels[j.id]
                                 if (measured != null) {
                                     drawText(

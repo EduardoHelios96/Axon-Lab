@@ -100,7 +100,8 @@ data class SessionResult(
     val startLevel: Int,
     val endLevel: Int,
     val trialsCompleted: Int,
-    val correctTrials: Int
+    val correctTrials: Int,
+    val context: SessionContext? = null
 )
 
 /**

@@ -96,7 +96,7 @@ class StemProgressEngineTest {
     @Test
     fun stemSummaryCoversAllElevenLabsAndIsolatesGlobalAxonEma() {
         val summary = StemProgressEngine.summarizeAll(emptyList())
-        assertEquals(11, summary.size)
+        assertEquals(15, summary.size)
         assertEquals(
             setOf(
                 StemLabId.BOOLE,
@@ -109,7 +109,11 @@ class StemProgressEngineTest {
                 StemLabId.PHYSIO,
                 StemLabId.ACH,
                 StemLabId.DIALECTICA,
-                StemLabId.FERMI
+                StemLabId.FERMI,
+                StemLabId.SHANNON,
+                StemLabId.GRAPH,
+                StemLabId.DYN_SYS,
+                StemLabId.SIGNALS
             ),
             summary.map { it.labId }.toSet()
         )

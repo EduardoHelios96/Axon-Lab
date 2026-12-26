@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.core.audio.ProceduralAudioEngine
 import com.example.core.data.AppLanguage
+import com.example.core.data.BackupImportPreview
 import com.example.core.data.LabPreferencesRepository
 import com.example.core.data.UserLabState
 import com.example.core.engine.BlindSpot
@@ -15,6 +16,9 @@ import com.example.core.engine.ChaosMutator
 import com.example.core.engine.ChronotypeAnalyzer
 import com.example.core.engine.CognitiveGameModule
 import com.example.core.engine.CognitiveScoringEngine
+import com.example.core.engine.ComposedPlan
+import com.example.core.engine.ComposerBlock
+import com.example.core.engine.DailyComposerEngine
 import com.example.core.engine.DailyWorkoutSummary
 import com.example.core.engine.InterleavingRouter
 import com.example.core.engine.LabRegistry
@@ -23,6 +27,8 @@ import com.example.core.engine.ModuleDifficultyState
 import com.example.core.engine.ReportBuilder
 import com.example.core.engine.RouletteQueue
 import com.example.core.engine.RouletteStep
+import com.example.core.engine.SessionContext
+import com.example.core.engine.SessionPreset
 import com.example.core.engine.SessionResult
 import com.example.core.engine.StemExamSessionRecord
 import com.example.core.engine.StemLabId
@@ -42,6 +48,7 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.Calendar
 
 enum class AppTab { DASHBOARD, LABS, FAQ, SETTINGS }
 
@@ -57,13 +64,15 @@ data class RouletteSummaryUi(
     val brierBefore: Double?,
     val brierAfter: Double?,
     val retiredCount: Int,
-    val blindSpotsCount: Int
+    val blindSpotsCount: Int,
+    val presetLabel: String? = null
 )
 
 data class RouletteRunUi(
     val queue: RouletteQueue,
     val stepIndex: Int,
-    val brierBefore: Double?
+    val brierBefore: Double?,
+    val composerPreset: SessionPreset? = null
 ) {
     val currentStep: RouletteStep? get() = queue.steps.getOrNull(stepIndex)
 }
@@ -84,6 +93,9 @@ class LabViewModel(application: Application) : AndroidViewModel(application) {
     private val _selectedTab = MutableStateFlow(AppTab.DASHBOARD)
     val selectedTab: StateFlow<AppTab> = _selectedTab.asStateFlow()
 
+    private val _selectedPreset = MutableStateFlow(SessionPreset.DAILY_5M)
+    val selectedPreset: StateFlow<SessionPreset> = _selectedPreset.asStateFlow()
+
     private val _activeSession = MutableStateFlow<ActiveSessionUi?>(null)
     val activeSession: StateFlow<ActiveSessionUi?> = _activeSession.asStateFlow()
 
@@ -99,8 +111,115 @@ class LabViewModel(application: Application) : AndroidViewModel(application) {
     private val _backupMessage = MutableStateFlow<String?>(null)
     val backupMessage: StateFlow<String?> = _backupMessage.asStateFlow()
 
+    private val _importPreview = MutableStateFlow<BackupImportPreview?>(null)
+    val importPreview: StateFlow<BackupImportPreview?> = _importPreview.asStateFlow()
+
+    private val _showVault = MutableStateFlow(false)
+    val showVault: StateFlow<Boolean> = _showVault.asStateFlow()
+
+    private val _pendingContext = MutableStateFlow<SessionContext?>(null)
+    private val _activeReplaySeed = MutableStateFlow<Long?>(null)
+    val activeReplaySeed: StateFlow<Long?> = _activeReplaySeed.asStateFlow()
+
     fun selectTab(tab: AppTab) {
+        _showVault.value = false
         _selectedTab.value = tab
+    }
+
+    fun selectPreset(preset: SessionPreset) {
+        _selectedPreset.value = preset
+    }
+
+    fun startComposedPreset(preset: SessionPreset) {
+        _selectedPreset.value = preset
+        when (preset) {
+            SessionPreset.QUICK_3M -> startRoulette()
+            SessionPreset.DAILY_5M -> startDailyRoutine()
+            SessionPreset.DEEP_10M, SessionPreset.POLYMATH_15M -> {
+                val state = labState.value
+                val nowMs = System.currentTimeMillis()
+                val nowHour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+                val snapshot = state.snapshot(nowMs)
+                val stemSummary = StemProgressEngine.summarizeAll(state.stemExamRecords)
+                val chrono = ChronotypeAnalyzer.analyze(state.sessions)
+                val plan: ComposedPlan = DailyComposerEngine.compose(
+                    preset = preset,
+                    nowHour = nowHour,
+                    snapshot = snapshot,
+                    modules = LabRegistry.modules,
+                    stemProgress = stemSummary,
+                    masteryStates = state.masteryStates,
+                    calibrationRecords = state.calibrationRecords,
+                    chronotypeReport = chrono,
+                    mutatorsAutoEnabled = state.mutatorsEnabled,
+                    nowMs = nowMs,
+                    seed = nowMs
+                )
+                val steps = plan.blocks.mapNotNull { block ->
+                    when (block) {
+                        is ComposerBlock.Cognitive -> RouletteStep.CognitiveStep(
+                            moduleId = block.moduleId,
+                            domain = block.domain,
+                            mutator = block.mutator
+                        )
+                        is ComposerBlock.Stem -> RouletteStep.StemExamStep(
+                            labId = block.labId,
+                            conceptTag = null,
+                            isBlindSpotReview = false,
+                            mutator = block.mutator
+                        )
+                        is ComposerBlock.BlindSpot -> RouletteStep.StemExamStep(
+                            labId = block.labId,
+                            conceptTag = block.conceptTag,
+                            isBlindSpotReview = true,
+                            mutator = ChaosMutator.NONE
+                        )
+                        is ComposerBlock.FormulaDrill -> RouletteStep.StemExamStep(
+                            labId = block.labId,
+                            conceptTag = null,
+                            isBlindSpotReview = false,
+                            mutator = ChaosMutator.NONE
+                        )
+                        is ComposerBlock.Paradox -> RouletteStep.StemExamStep(
+                            labId = block.labId,
+                            conceptTag = null,
+                            isBlindSpotReview = false,
+                            mutator = ChaosMutator.NONE
+                        )
+                    }
+                }
+                if (steps.isEmpty()) return
+                audioEngine.playTick()
+                val brierBefore = CalibrationEngine.brierScore(state.calibrationRecords)
+                val run = RouletteRunUi(
+                    queue = RouletteQueue(steps = steps, seed = nowMs),
+                    stepIndex = 0,
+                    brierBefore = brierBefore,
+                    composerPreset = preset
+                )
+                _activeRoulette.value = run
+                launchRouletteStep(run)
+            }
+        }
+    }
+
+    fun openVault() {
+        _showVault.value = true
+    }
+
+    fun closeVault() {
+        _showVault.value = false
+    }
+
+    fun setPendingContext(ctx: SessionContext?) {
+        _pendingContext.value = ctx?.sanitized()
+    }
+
+    fun replayStemSeed(labId: StemLabId, seed: Long) {
+        _showVault.value = false
+        _activeReplaySeed.value = seed
+        _forcedStemLab.value = labId to ChaosMutator.NONE
+        _selectedTab.value = AppTab.LABS
     }
 
     fun clearBackupMessage() {
@@ -154,6 +273,7 @@ class LabViewModel(application: Application) : AndroidViewModel(application) {
 
     fun exitSession() {
         _activeSession.value = null
+        _pendingContext.value = null
         if (_activeRoulette.value != null) {
             _activeRoulette.value = null
             _forcedStemLab.value = null
@@ -226,12 +346,14 @@ class LabViewModel(application: Application) : AndroidViewModel(application) {
         _forcedStemLab.value = null
         _activeSession.value = null
         _selectedTab.value = AppTab.DASHBOARD
+        val isSpanish = labState.value.language.isSpanish
         _rouletteSummary.value = RouletteSummaryUi(
             stepsCompleted = run.queue.steps.size,
             brierBefore = run.brierBefore,
             brierAfter = CalibrationEngine.brierScore(state.calibrationRecords),
             retiredCount = MasteryScheduler.retiredCount(state.masteryStates, nowMs),
-            blindSpotsCount = CalibrationEngine.extractBlindSpots(state.calibrationRecords).size
+            blindSpotsCount = CalibrationEngine.extractBlindSpots(state.calibrationRecords).size,
+            presetLabel = run.composerPreset?.label(isSpanish)
         )
     }
 
@@ -254,6 +376,7 @@ class LabViewModel(application: Application) : AndroidViewModel(application) {
     fun clearForcedStemLab() {
         _forcedStemLab.value = null
         _activeRoulette.value = null
+        _activeReplaySeed.value = null
     }
 
     fun commitSessionResult(
@@ -261,15 +384,19 @@ class LabViewModel(application: Application) : AndroidViewModel(application) {
         previousDifficulty: ModuleDifficultyState,
         result: SessionResult
     ): SessionOutcomeUi {
-        val currentState = labState.value
-        val previousSnapshot = currentState.snapshot(result.timestampMs)
-        val adaptedDifficulty = module.adaptDifficulty(previousDifficulty, result)
+        val attachedContext = result.context ?: _pendingContext.value
+        val enrichedResult = if (attachedContext != null) result.copy(context = attachedContext) else result
+        _pendingContext.value = null
 
-        val projectedSessions = currentState.sessions + result
-        val projectedSnapshot = CognitiveScoringEngine.buildSnapshot(projectedSessions, result.timestampMs)
+        val currentState = labState.value
+        val previousSnapshot = currentState.snapshot(enrichedResult.timestampMs)
+        val adaptedDifficulty = module.adaptDifficulty(previousDifficulty, enrichedResult)
+
+        val projectedSessions = currentState.sessions + enrichedResult
+        val projectedSnapshot = CognitiveScoringEngine.buildSnapshot(projectedSessions, enrichedResult.timestampMs)
 
         val prevEma = previousSnapshot.domainScores[module.domain] ?: 0.0
-        val newEma = projectedSnapshot.domainScores[module.domain] ?: result.rawScorePercent
+        val newEma = projectedSnapshot.domainScores[module.domain] ?: enrichedResult.rawScorePercent
         val prevRt = currentState.sessions
             .filter { it.domain == module.domain && it.meanReactionMs != null }
             .maxByOrNull { it.timestampMs }
@@ -278,14 +405,14 @@ class LabViewModel(application: Application) : AndroidViewModel(application) {
         val active = _activeSession.value
         val isQueueRun = active != null && active.queue.isNotEmpty()
         var workoutSummary: DailyWorkoutSummary? = null
-        if (isQueueRun && active != null) {
+        if (isQueueRun) {
             val delta = WorkoutDomainDelta(
                 domain = module.domain,
                 moduleNameEs = module.name.es,
                 moduleNameEn = module.name.en,
                 prevEma = prevEma,
                 newEma = newEma,
-                rtMs = result.meanReactionMs,
+                rtMs = enrichedResult.meanReactionMs,
                 prevRtMs = prevRt
             )
             val updatedEntries = active.workoutEntries + delta
@@ -297,12 +424,12 @@ class LabViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         viewModelScope.launch {
-            repository.recordSession(result, adaptedDifficulty)
+            repository.recordSession(enrichedResult, adaptedDifficulty)
             refreshWidgetAsync()
         }
 
         return SessionOutcomeUi(
-            result = result,
+            result = enrichedResult,
             newDifficulty = adaptedDifficulty,
             newGlobalScore = projectedSnapshot.globalScore,
             newRank = projectedSnapshot.rank,
@@ -335,17 +462,45 @@ class LabViewModel(application: Application) : AndroidViewModel(application) {
     fun importBackupFromUri(uri: Uri) {
         val isSpanish = labState.value.language.isSpanish
         viewModelScope.launch {
-            val ok = withContext(Dispatchers.IO) {
+            val preview = withContext(Dispatchers.IO) {
                 runCatching {
                     val content = getApplication<Application>().contentResolver.openInputStream(uri)?.use { input ->
                         input.bufferedReader(Charsets.UTF_8).readText()
-                    } ?: return@runCatching false
-                    repository.importBackupJson(content)
-                }.getOrDefault(false)
+                    } ?: return@runCatching null
+                    repository.previewBackupImport(content)
+                }.getOrNull()
+            }
+            if (preview == null) {
+                _backupMessage.value = if (isSpanish) {
+                    "Error al leer el archivo de respaldo."
+                } else {
+                    "Failed to read backup file."
+                }
+            } else {
+                _importPreview.value = preview
+            }
+        }
+    }
+
+    fun dismissImportPreview() {
+        _importPreview.value = null
+    }
+
+    fun confirmImportBackup(merge: Boolean) {
+        val preview = _importPreview.value ?: return
+        val isSpanish = labState.value.language.isSpanish
+        _importPreview.value = null
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                repository.applyBackupImport(preview, merge = merge)
             }
             if (ok) refreshWidgetAsync()
             _backupMessage.value = if (ok) {
-                if (isSpanish) "Respaldo importado y restaurado." else "Backup imported and restored."
+                if (merge) {
+                    if (isSpanish) "Respaldo fusionado sin duplicados." else "Backup merged cleanly."
+                } else {
+                    if (isSpanish) "Respaldo importado y restaurado." else "Backup imported and restored."
+                }
             } else {
                 if (isSpanish) "Archivo de respaldo inválido o corrupto." else "Invalid or corrupted backup file."
             }
@@ -389,6 +544,10 @@ class LabViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { repository.setOledModeEnabled(enabled) }
     }
 
+    fun setPrefer120HzEnabled(enabled: Boolean) {
+        viewModelScope.launch { repository.setPrefer120HzEnabled(enabled) }
+    }
+
     fun setMutatorsEnabled(enabled: Boolean) {
         viewModelScope.launch { repository.setMutatorsEnabled(enabled) }
     }
@@ -397,10 +556,16 @@ class LabViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { repository.setParadoxSandboxUnlocked(enabled) }
     }
 
+    fun setPreSessionCheckEnabled(enabled: Boolean) {
+        viewModelScope.launch { repository.setPreSessionCheckEnabled(enabled) }
+    }
+
     fun handleWidgetLaunchAction(action: String) {
+        _showVault.value = false
         when (action) {
             AxonPulseWidgetProvider.ACTION_ROULETTE -> startRoulette()
             AxonPulseWidgetProvider.ACTION_BLIND_SPOT -> openBlindSpotTarget(null)
+            AxonPulseWidgetProvider.ACTION_DAILY_5M -> startDailyRoutine()
             AxonPulseWidgetProvider.ACTION_DASHBOARD -> selectTab(AppTab.DASHBOARD)
         }
     }
@@ -423,8 +588,12 @@ class LabViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun recordCalibration(record: CalibrationRecord) {
+        val enriched = record.copy(
+            context = record.context ?: _pendingContext.value,
+            replaySeed = record.replaySeed ?: _activeReplaySeed.value
+        )
         viewModelScope.launch {
-            repository.recordCalibrationAndMastery(record)
+            repository.recordCalibrationAndMastery(enriched)
             refreshWidgetAsync()
         }
     }

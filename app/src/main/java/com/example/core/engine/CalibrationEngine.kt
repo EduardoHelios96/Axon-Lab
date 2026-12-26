@@ -11,7 +11,9 @@ data class CalibrationRecord(
     val conceptTag: String,
     val confidence: Double,
     val correct: Boolean,
-    val timestampMs: Long
+    val timestampMs: Long,
+    val context: SessionContext? = null,
+    val replaySeed: Long? = null
 ) {
     val clampedConfidence: Double get() = confidence.coerceIn(0.50, 1.00)
     val outcome: Double get() = if (correct) 1.0 else 0.0

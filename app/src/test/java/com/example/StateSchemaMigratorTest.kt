@@ -1,8 +1,10 @@
 package com.example
 
+import com.example.core.engine.SleepBucket
 import com.example.core.engine.StateSchemaMigrator
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -40,7 +42,9 @@ class StateSchemaMigratorTest {
         assertEquals(20_000L, migrated.lastActiveEpochDay)
         assertEquals(88.5, migrated.personalBests["dualnback"] ?: 0.0, 1e-6)
         assertEquals(1, migrated.sessions.size)
+        assertNull(migrated.sessions[0].context)
         assertFalse(migrated.oledModeEnabled)
+        assertFalse(migrated.preSessionCheckEnabled)
     }
 
     @Test
@@ -84,6 +88,91 @@ class StateSchemaMigratorTest {
         assertEquals(1.0, migrated.calibrationRecords[0].confidence, 1e-6)
         assertEquals(0.5, migrated.calibrationRecords[1].confidence, 1e-6)
         assertEquals(0.5, migrated.calibrationRecords[2].confidence, 1e-6)
+    }
+
+    @Test
+    fun v1ToV2LosslessMigrationClampsAlertnessAndIsIdempotent() {
+        assertEquals(2, StateSchemaMigrator.CURRENT_SCHEMA_VERSION)
+        val v1Snapshot = mapOf<String, Any?>(
+            "schemaVersion" to 1,
+            "language" to "en",
+            "streakDays" to 9,
+            "sessions" to listOf(
+                mapOf(
+                    "moduleId" to "dualnback",
+                    "domain" to "working_memory",
+                    "ts" to 1000L,
+                    "dur" to 60,
+                    "raw" to 85.0,
+                    "acc" to 88.0,
+                    "rt" to 410,
+                    "sl" to 2,
+                    "el" to 3,
+                    "tc" to 20,
+                    "ct" to 18
+                )
+            ),
+            "calibrationRecords" to listOf(
+                mapOf("id" to "legacy_c", "mod" to "stem_optik_0", "tag" to "snell", "conf" to 0.8, "ok" to true, "ts" to 500L)
+            )
+        )
+
+        val migrated = StateSchemaMigrator.migrate(1, v1Snapshot)
+        assertEquals(2, migrated.schemaVersion)
+        assertEquals(1, migrated.migratedFromVersion)
+        assertEquals(9, migrated.streakDays)
+        assertFalse(migrated.preSessionCheckEnabled)
+        assertNull(migrated.sessions[0].context)
+        assertNull(migrated.calibrationRecords[0].context)
+        assertNull(migrated.calibrationRecords[0].replaySeed)
+
+        val v2WithDirtyContext = mapOf<String, Any?>(
+            "schemaVersion" to 2,
+            "preSessionCheckEnabled" to true,
+            "sessions" to listOf(
+                mapOf(
+                    "moduleId" to "dualnback",
+                    "domain" to "working_memory",
+                    "ts" to 1000L,
+                    "dur" to 60,
+                    "raw" to 85.0,
+                    "acc" to 88.0,
+                    "rt" to 410,
+                    "sl" to 2,
+                    "el" to 3,
+                    "tc" to 20,
+                    "ct" to 18,
+                    "ctx" to mapOf("sleep" to "H7_8", "alert" to 99, "ex" to true, "caf" to false)
+                )
+            ),
+            "calibrationRecords" to listOf(
+                mapOf(
+                    "id" to "c_low",
+                    "mod" to "stem_bayes_lab",
+                    "tag" to "prior",
+                    "conf" to 0.9,
+                    "ok" to false,
+                    "ts" to 600L,
+                    "seed" to 4242L,
+                    "ctx" to mapOf("sleep" to "LT6", "alert" to -3, "ex" to "false", "caf" to "true")
+                )
+            )
+        )
+
+        val first = StateSchemaMigrator.migrate(2, v2WithDirtyContext)
+        assertTrue(first.preSessionCheckEnabled)
+        assertEquals(SleepBucket.H7_8, first.sessions[0].context?.sleepBucket)
+        assertEquals(5, first.sessions[0].context?.alertness)
+        assertEquals(true, first.sessions[0].context?.exercisedToday)
+        assertEquals(false, first.sessions[0].context?.caffeineRecent)
+        assertEquals(4242L, first.calibrationRecords[0].replaySeed)
+        assertEquals(SleepBucket.LT6, first.calibrationRecords[0].context?.sleepBucket)
+        assertEquals(1, first.calibrationRecords[0].context?.alertness)
+        assertEquals(false, first.calibrationRecords[0].context?.exercisedToday)
+        assertEquals(true, first.calibrationRecords[0].context?.caffeineRecent)
+
+        val second = StateSchemaMigrator.migrate(2, v2WithDirtyContext)
+        assertEquals(first, second)
     }
 
     @Test

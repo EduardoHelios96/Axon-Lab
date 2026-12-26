@@ -29,16 +29,28 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.core.engine.CalibrationRecord
+import com.example.core.engine.FormulaDrillEngine
 import com.example.core.engine.StemLabId
 import com.example.core.engine.StemMode
 import com.example.ui.theme.JetBrainsMonoFontFamily
+import java.util.Locale
 import kotlin.math.roundToInt
+
+val LocalFormulaDrillRecorder = staticCompositionLocalOf<((CalibrationRecord) -> Unit)?> { null }
 
 /**
  * Reusable top bar for all 5 STEM labs: Sandbox / Exam toggle, optional timer badge,
@@ -234,12 +246,17 @@ fun StemExamSummaryCard(
 fun StemFormulaSheet(
     labId: StemLabId,
     isSpanish: Boolean,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onCalibrationRecorded: ((CalibrationRecord) -> Unit)? = null
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val localRecorder = LocalFormulaDrillRecorder.current
+    val recorder = onCalibrationRecorded ?: localRecorder
     val cyan = MaterialTheme.colorScheme.primary
     val emerald = MaterialTheme.colorScheme.secondary
     val amber = MaterialTheme.colorScheme.tertiary
+    val drills = remember(labId) { FormulaDrillEngine.forLab(labId) }
+    var showDrillMode by remember(labId) { mutableStateOf(false) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -260,6 +277,52 @@ fun StemFormulaSheet(
                 color = cyan,
                 fontWeight = FontWeight.Bold
             )
+
+            if (drills.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChip(
+                        selected = !showDrillMode,
+                        onClick = { showDrillMode = false },
+                        label = { Text(if (isSpanish) "Referencia" else "Reference") },
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("formula_tab_reference"),
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = cyan.copy(alpha = 0.22f),
+                            selectedLabelColor = cyan
+                        )
+                    )
+                    FilterChip(
+                        selected = showDrillMode,
+                        onClick = { showDrillMode = true },
+                        label = { Text(if (isSpanish) "Drill (${drills.size})" else "Drill (${drills.size})") },
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("formula_tab_drill"),
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = amber.copy(alpha = 0.22f),
+                            selectedLabelColor = amber
+                        )
+                    )
+                }
+            }
+
+            if (showDrillMode && drills.isNotEmpty()) {
+                FormulaDrillPanel(
+                    labId = labId,
+                    drills = drills,
+                    isSpanish = isSpanish,
+                    accent = cyan,
+                    onRecord = { recorder?.invoke(it) }
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                return@Column
+            }
 
             when (labId) {
                 StemLabId.BOOLE -> {
@@ -462,6 +525,54 @@ fun StemFormulaSheet(
                         accent = emerald
                     )
                 }
+                StemLabId.SHANNON -> {
+                    FormulaBlock(
+                        title = if (isSpanish) "Entropía, KL y BSC" else "Entropy, KL & BSC",
+                        body = "H(X) = −Σ pᵢ·log₂(pᵢ)   (0·log₂0 = 0)\nH(P,Q) = −Σ pᵢ·log₂(qᵢ)  |  D_KL(P‖Q) = Σ pᵢ·log₂(pᵢ/qᵢ)\nC_BSC = 1 − H_b(p)   |   Kraft: Σ 2⁻ˡᵢ ≤ 1",
+                        accent = cyan
+                    )
+                    FormulaBlock(
+                        title = if (isSpanish) "Máscaras de Paridad Hamming (7,4)" else "Hamming (7,4) Parity Masks",
+                        body = "Layout [p1, p2, d1, p4, d2, d3, d4]\np1: {1,3,5,7}  |  p2: {2,3,6,7}  |  p4: {4,5,6,7}\npos = s1 + 2·s2 + 4·s4   (0 = limpia / clean)",
+                        accent = amber
+                    )
+                }
+                StemLabId.GRAPH -> {
+                    FormulaBlock(
+                        title = if (isSpanish) "Dijkstra y Orden Topológico (Kahn)" else "Dijkstra & Topological Sort (Kahn)",
+                        body = "Dijkstra: requiere pesos w(u,v) ≥ 0 (si w<0 usar Bellman-Ford).\nKahn DAG: cola de in-degree = 0; ciclo si |orden| < |V|.",
+                        accent = cyan
+                    )
+                    FormulaBlock(
+                        title = if (isSpanish) "Teorema Flujo Máx = Corte Mín" else "Max-Flow Min-Cut Theorem",
+                        body = "Edmonds-Karp (BFS residual c_f = c − f > 0)\nS = nodos alcanzables desde s en grafo residual final.\nflow_max = Σ_{u∈S, v∈T} c(u,v)",
+                        accent = emerald
+                    )
+                }
+                StemLabId.DYN_SYS -> {
+                    FormulaBlock(
+                        title = if (isSpanish) "Clasificación Lineal 2D (τ, Δ, D)" else "2D Linear Classification (τ, Δ, D)",
+                        body = "τ = a + d,  Δ = ad − bc,  D = τ² − 4Δ\nΔ < 0 ⇒ SADDLE  |  Δ > 0, τ = 0 ⇒ CENTER\nΔ > 0, τ < 0: D>0 Node, D=0 Improper, D<0 Spiral",
+                        accent = cyan
+                    )
+                    FormulaBlock(
+                        title = if (isSpanish) "RK4 vs. Euler & Mapa Logístico" else "RK4 vs. Euler & Logistic Map",
+                        body = "Harmonic Euler: Hₙ = (1 + h²)ⁿ · H₀\nLogistic: xₙ₊₁ = r·xₙ(1−xₙ),  x₁* = 1 − 1/r (1<r<3)\nLyapunov: λ = (1/N) Σ ln|r(1−2xₙ)|  (>0 caos)",
+                        accent = amber
+                    )
+                }
+                StemLabId.SIGNALS -> {
+                    FormulaBlock(
+                        title = if (isSpanish) "Nyquist-Shannon y Aliasing Exacto" else "Nyquist-Shannon & Exact Aliasing",
+                        body = "Condición estricta: fₛ > 2·f_max (fₛ=2f anula sin)\nf_alias = |f − fₛ·round(f / fₛ)| ∈ [0, fₛ/2]",
+                        accent = amber
+                    )
+                    FormulaBlock(
+                        title = if (isSpanish) "DFT, Parseval y Ventana Hann" else "DFT, Parseval & Hann Window",
+                        body = "Δf = fₛ / N  |  X[k] = Σ x[n]·e^(−i2πkn/N)\nParseval: Σ|x[n]|² = (1/N)·Σ|X[k]|²\nHann: w[n] = 0.5·(1 − cos(2πn/(N−1)))",
+                        accent = cyan
+                    )
+                }
             }
             Spacer(modifier = Modifier.height(16.dp))
         }
@@ -496,3 +607,214 @@ private fun FormulaBlock(
         }
     }
 }
+
+@Composable
+private fun FormulaDrillPanel(
+    labId: StemLabId,
+    drills: List<com.example.core.engine.FormulaDrill>,
+    isSpanish: Boolean,
+    accent: Color,
+    onRecord: (CalibrationRecord) -> Unit
+) {
+    val emerald = MaterialTheme.colorScheme.secondary
+    val amber = MaterialTheme.colorScheme.tertiary
+    val coral = MaterialTheme.colorScheme.error
+
+    var drillIndex by remember(labId) { mutableIntStateOf(0) }
+    var seed by remember(labId) { mutableLongStateOf(System.currentTimeMillis()) }
+    var selectedOptionIndex by remember(labId, drillIndex, seed) { mutableStateOf<Int?>(null) }
+    var committedConfidence by remember(labId, drillIndex, seed) { mutableStateOf<Double?>(null) }
+
+    val drill = drills[drillIndex.coerceIn(0, drills.lastIndex)]
+    val shuffled = remember(drill.id, seed, isSpanish) {
+        FormulaDrillEngine.shuffledOptions(drill, seed, isSpanish)
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = amber.copy(alpha = 0.16f),
+                border = BorderStroke(1.dp, amber.copy(alpha = 0.45f))
+            ) {
+                Text(
+                    text = drill.kind.label(isSpanish),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = amber,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+            }
+            Text(
+                text = "${drillIndex + 1} / ${drills.size}",
+                style = MaterialTheme.typography.labelMedium.copy(fontFamily = JetBrainsMonoFontFamily),
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.58f),
+            border = BorderStroke(1.dp, accent.copy(alpha = 0.4f)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                text = drill.prompt(isSpanish),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onBackground,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(14.dp)
+            )
+        }
+
+        val locked = committedConfidence != null
+        shuffled.options.forEachIndexed { idx, optionText ->
+            val isSelected = selectedOptionIndex == idx
+            val isCorrect = idx == shuffled.correctIndex
+            val borderColor = when {
+                locked && isCorrect -> emerald
+                locked && isSelected && !isCorrect -> coral
+                isSelected -> accent
+                else -> MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+            }
+            val bgColor = when {
+                locked && isCorrect -> emerald.copy(alpha = 0.16f)
+                locked && isSelected && !isCorrect -> coral.copy(alpha = 0.16f)
+                isSelected -> accent.copy(alpha = 0.16f)
+                else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+            }
+            Surface(
+                onClick = {
+                    if (!locked) selectedOptionIndex = idx
+                },
+                enabled = !locked,
+                shape = RoundedCornerShape(12.dp),
+                color = bgColor,
+                border = BorderStroke(1.dp, borderColor),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag("formula_drill_option_$idx")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = ('A' + idx).toString(),
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontFamily = JetBrainsMonoFontFamily,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = borderColor
+                    )
+                    Text(
+                        text = optionText,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                }
+            }
+        }
+
+        if (selectedOptionIndex != null && !locked) {
+            ConfidenceSlider(
+                accent = accent,
+                isSpanish = isSpanish,
+                promptLabel = if (isSpanish) "Confianza antes de revelar:" else "Confidence before reveal:",
+                onConfirm = { confidence ->
+                    committedConfidence = confidence
+                    val ok = selectedOptionIndex == shuffled.correctIndex
+                    val nowMs = System.currentTimeMillis()
+                    onRecord(
+                        CalibrationRecord(
+                            id = "fdrill_${labId.name.lowercase()}_${drill.id}_$nowMs",
+                            moduleId = labId.registryId,
+                            conceptTag = drill.conceptTag,
+                            confidence = confidence,
+                            correct = ok,
+                            timestampMs = nowMs
+                        )
+                    )
+                },
+                onCancel = { selectedOptionIndex = null },
+                tagPrefix = "formula_drill_conf"
+            )
+        }
+
+        val conf = committedConfidence
+        if (conf != null && selectedOptionIndex != null) {
+            val ok = selectedOptionIndex == shuffled.correctIndex
+            val outcomeVal = if (ok) 1.0 else 0.0
+            val brierPenalty = (conf - outcomeVal) * (conf - outcomeVal)
+            val tint = if (ok) emerald else coral
+
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = tint.copy(alpha = 0.14f),
+                border = BorderStroke(1.dp, tint.copy(alpha = 0.45f)),
+                modifier = Modifier.fillMaxWidth().testTag("formula_drill_feedback")
+            ) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = buildString {
+                            append(if (ok) {
+                                if (isSpanish) "Correcto" else "Correct"
+                            } else {
+                                if (isSpanish) "Incorrecto" else "Missed"
+                            })
+                            append(" · Brier ${String.format(Locale.US, "%.2f", brierPenalty)}")
+                        },
+                        style = MaterialTheme.typography.labelLarge.copy(fontFamily = JetBrainsMonoFontFamily),
+                        color = tint,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = drill.derivation(isSpanish),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    Text(
+                        text = if (isSpanish) {
+                            "Registrado en calibración (${drill.conceptTag}). 100% aislado del EMA%."
+                        } else {
+                            "Logged to calibration (${drill.conceptTag}). 100% isolated from EMA%."
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton(
+                    onClick = {
+                        seed = System.currentTimeMillis()
+                        selectedOptionIndex = null
+                        committedConfidence = null
+                    },
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                ) {
+                    Text(if (isSpanish) "Reintentar" else "Retry")
+                }
+                Button(
+                    onClick = {
+                        drillIndex = (drillIndex + 1) % drills.size
+                        seed = System.currentTimeMillis() + drillIndex * 31L
+                        selectedOptionIndex = null
+                        committedConfidence = null
+                    },
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("formula_drill_next_button")
+                ) {
+                    Text(if (isSpanish) "Siguiente" else "Next")
+                }
+            }
+        }
+    }
+}
+

@@ -1,5 +1,6 @@
 package com.example.core.data
 
+import androidx.compose.runtime.Immutable
 import com.example.core.engine.CalibrationRecord
 import com.example.core.engine.CognitiveDomain
 import com.example.core.engine.CognitiveProfileSnapshot
@@ -23,6 +24,7 @@ enum class AppLanguage(val code: String) {
     }
 }
 
+@Immutable
 data class UserLabState(
     val language: AppLanguage = AppLanguage.ES,
     val soundEnabled: Boolean = true,
@@ -30,8 +32,10 @@ data class UserLabState(
     val zeroDistractionEnabled: Boolean = true,
     val ambientParticlesEnabled: Boolean = true,
     val oledModeEnabled: Boolean = false,
+    val prefer120HzEnabled: Boolean = true,
     val mutatorsEnabled: Boolean = true,
     val paradoxSandboxUnlocked: Boolean = false,
+    val preSessionCheckEnabled: Boolean = false,
     val stemReadoutScale: StemReadoutScale = StemReadoutScale.NORMAL,
     val dailyReminderEnabled: Boolean = false,
     val dailyReminderHour: Int = 20,

@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="shortcut_roulette"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_roulette_short"
+        android:shortcutLongLabel="@string/shortcut_roulette_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.aistudio.axonlab.vpxqkt"
+            android:targetClass="com.example.MainActivity">
+            <extra
+                android:name="com.example.axon.EXTRA_LAUNCH_ACTION"
+                android:value="ROULETTE" />
+        </intent>
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="shortcut_blind_spot"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_blind_spot_short"
+        android:shortcutLongLabel="@string/shortcut_blind_spot_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.aistudio.axonlab.vpxqkt"
+            android:targetClass="com.example.MainActivity">
+            <extra
+                android:name="com.example.axon.EXTRA_LAUNCH_ACTION"
+                android:value="BLIND_SPOT" />
+        </intent>
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="shortcut_daily_5m"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_daily_short"
+        android:shortcutLongLabel="@string/shortcut_daily_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.aistudio.axonlab.vpxqkt"
+            android:targetClass="com.example.MainActivity">
+            <extra
+                android:name="com.example.axon.EXTRA_LAUNCH_ACTION"
+                android:value="DAILY_5M" />
+        </intent>
+    </shortcut>
+</shortcuts>

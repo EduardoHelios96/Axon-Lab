@@ -25,7 +25,14 @@ val LabAmberDim = Color(0xFF78350F)
 val LabCoral = Color(0xFFFB7185)
 val LabCoralDim = Color(0xFF881337)
 val LabViolet = Color(0xFFA78BFA)
-val LabSky = Color(0xFF60A5FA)
+val LabAquaTeal = Color(0xFF2DD4BF)
+val LabSky = LabAquaTeal
+
+// Precision Instrument machined-glass & seamless nav bar tokens
+val LabCardFill = Color(0xFF080D18)
+val OledCardFill = Color(0xFF060910)
+val NavBarDark = Color(0xFF050811)
+val NavBarHairline = Color(0xFF1E293B)
 
 val LabTextPrimary = Color(0xFFF1F5F9)
 val LabTextSecondary = Color(0xFF94A3B8)

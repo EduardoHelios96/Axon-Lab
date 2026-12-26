@@ -40,11 +40,15 @@ class LabsFilterEngineTest {
         assertFalse(LabCategory.SCI_ENG in bayesCats)
 
         val items = LabsFilterEngine.buildItems(emptyList(), emptyMap(), emptyList(), nowMs = 1_000_000L)
-        assertEquals(11, items.size)
+        assertEquals(15, items.size)
 
         val sciEng = LabsFilterEngine.filterAndSort(items, LabCategory.SCI_ENG, false, LabSortMode.ALPHA)
         assertEquals(
-            setOf(StemLabId.BOOLE, StemLabId.OPTIK, StemLabId.MATRIX, StemLabId.STOICH, StemLabId.TRUSS, StemLabId.FERMI),
+            setOf(
+                StemLabId.BOOLE, StemLabId.OPTIK, StemLabId.MATRIX, StemLabId.STOICH,
+                StemLabId.TRUSS, StemLabId.FERMI, StemLabId.SHANNON, StemLabId.GRAPH,
+                StemLabId.DYN_SYS, StemLabId.SIGNALS
+            ),
             sciEng.map { it.labId }.toSet()
         )
         val bioMed = LabsFilterEngine.filterAndSort(items, LabCategory.BIO_MED, false, LabSortMode.ALPHA)
@@ -52,7 +56,10 @@ class LabsFilterEngineTest {
 
         val logicStrat = LabsFilterEngine.filterAndSort(items, LabCategory.LOGIC_STRATEGY, false, LabSortMode.ALPHA)
         assertEquals(
-            setOf(StemLabId.BOOLE, StemLabId.BAYES, StemLabId.GAME_THEORY, StemLabId.ACH, StemLabId.DIALECTICA, StemLabId.FERMI),
+            setOf(
+                StemLabId.BOOLE, StemLabId.BAYES, StemLabId.GAME_THEORY, StemLabId.ACH,
+                StemLabId.DIALECTICA, StemLabId.FERMI, StemLabId.SHANNON, StemLabId.GRAPH
+            ),
             logicStrat.map { it.labId }.toSet()
         )
     }
@@ -76,7 +83,7 @@ class LabsFilterEngineTest {
         assertEquals(21, optik.retiredDays)
 
         val visible = LabsFilterEngine.filterAndSort(items, LabCategory.ALL, hideRetired = true, sortMode = LabSortMode.PRIORITY)
-        assertEquals(10, visible.size)
+        assertEquals(14, visible.size)
         assertFalse(visible.any { it.labId == StemLabId.OPTIK })
     }
 

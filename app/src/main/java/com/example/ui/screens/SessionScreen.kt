@@ -64,7 +64,9 @@ import com.example.core.engine.CognitiveGameModule
 import com.example.core.engine.DailyWorkoutSummary
 import com.example.core.engine.LabRegistry
 import com.example.core.engine.ModuleDifficultyState
+import com.example.core.engine.SessionContext
 import com.example.core.engine.SessionResult
+import com.example.core.ui.ContextStrip
 import com.example.core.ui.InteractiveTutorialCard
 import com.example.core.ui.LabSurfaceCard
 import com.example.core.ui.MetricPill
@@ -81,7 +83,7 @@ import com.example.games.speedscan.SpeedScanGameScreen
 import com.example.games.taskswitch.TaskSwitchGameScreen
 import kotlin.math.roundToInt
 
-private enum class SessionStage { TUTORIAL, RUNNING, SUMMARY }
+private enum class SessionStage { PRE_CHECK, TUTORIAL, RUNNING, SUMMARY }
 
 data class SessionOutcomeUi(
     val result: SessionResult,
@@ -110,12 +112,20 @@ fun SessionScreen(
     onCommitResult: (CognitiveGameModule, ModuleDifficultyState, SessionResult) -> SessionOutcomeUi,
     onAdvanceOrClose: () -> Unit,
     onExit: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    preSessionCheckEnabled: Boolean = false,
+    onSessionContextSelected: (SessionContext?) -> Unit = {}
 ) {
     BackHandler { onExit() }
 
     var stage by remember(module.id, queueStepIndex) {
-        mutableStateOf(if (showTutorialFirst) SessionStage.TUTORIAL else SessionStage.RUNNING)
+        mutableStateOf(
+            when {
+                preSessionCheckEnabled -> SessionStage.PRE_CHECK
+                showTutorialFirst -> SessionStage.TUTORIAL
+                else -> SessionStage.RUNNING
+            }
+        )
     }
     var remainingSec by remember(module.id, queueStepIndex) { mutableIntStateOf(durationSec) }
     var outcome by remember(module.id, queueStepIndex) { mutableStateOf<SessionOutcomeUi?>(null) }
@@ -190,6 +200,29 @@ fun SessionScreen(
             modifier = Modifier.weight(1f).fillMaxWidth()
         ) { currentStage ->
             when (currentStage) {
+                SessionStage.PRE_CHECK -> {
+                    val nextStage = if (showTutorialFirst) SessionStage.TUTORIAL else SessionStage.RUNNING
+                    Box(
+                        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        ContextStrip(
+                            isSpanish = isSpanish,
+                            onContinue = { ctx ->
+                                audioEngine.playTick()
+                                onSessionContextSelected(ctx)
+                                stage = nextStage
+                            },
+                            onSkip = {
+                                audioEngine.playTick()
+                                onSessionContextSelected(null)
+                                stage = nextStage
+                            },
+                            modifier = Modifier.widthIn(max = 520.dp)
+                        )
+                    }
+                }
+
                 SessionStage.TUTORIAL -> {
                     Box(
                         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),

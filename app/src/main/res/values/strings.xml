@@ -1,3 +1,10 @@
 <resources>
     <string name="app_name">AXON-LAB</string>
+    <string name="shortcut_roulette_short">Roulette 3m</string>
+    <string name="shortcut_roulette_long">Start Anti-Autopilot Roulette</string>
+    <string name="shortcut_blind_spot_short">Blind Spot</string>
+    <string name="shortcut_blind_spot_long">Drill Top Blind Spot</string>
+    <string name="shortcut_daily_short">Daily 5m</string>
+    <string name="shortcut_daily_long">Start Daily 5m Routine</string>
+    <string name="tile_axon_label">AXON 3m</string>
 </resources>

@@ -631,7 +631,14 @@ private fun DavenportPlotCard(
     val curve40 = remember { Path() }
     val curve60 = remember { Path() }
     val lineStroke = remember { Stroke(width = 3f, cap = StrokeCap.Round, join = StrokeJoin.Round) }
-    val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)
+    val outlineVariant = MaterialTheme.colorScheme.outlineVariant
+    val gridColor = remember(outlineVariant) { outlineVariant.copy(alpha = 0.25f) }
+    val normalBandColor = remember(emerald) { emerald.copy(alpha = 0.14f) }
+    val iso20Color = remember(cyan) { cyan.copy(alpha = 0.55f) }
+    val iso40Color = remember(emerald) { emerald.copy(alpha = 0.85f) }
+    val iso60Color = remember(amber) { amber.copy(alpha = 0.65f) }
+    val emeraldPtHalo = remember(emerald) { emerald.copy(alpha = 0.28f) }
+    val errorPtHalo = remember(errorColor) { errorColor.copy(alpha = 0.28f) }
 
     LabSurfaceCard(borderColor = emerald.copy(alpha = 0.40f)) {
         Text(
@@ -651,7 +658,7 @@ private fun DavenportPlotCard(
             // Normal pH band 7.35 - 7.45
             val x1 = pad + (((7.35 - minPh) / (maxPh - minPh)).toFloat()) * w
             val x2 = pad + (((7.45 - minPh) / (maxPh - minPh)).toFloat()) * w
-            drawRect(color = emerald.copy(alpha = 0.14f), topLeft = Offset(x1, pad), size = Size(x2 - x1, h))
+            drawRect(color = normalBandColor, topLeft = Offset(x1, pad), size = Size(x2 - x1, h))
             drawLine(gridColor, Offset(pad, pad + h), Offset(pad + w, pad + h), strokeWidth = 1.5f)
             drawLine(gridColor, Offset(pad, pad), Offset(pad, pad + h), strokeWidth = 1.5f)
 
@@ -673,15 +680,16 @@ private fun DavenportPlotCard(
                 drawPath(path, color, style = lineStroke)
             }
 
-            plotIsobar(curve20, 20.0, cyan.copy(alpha = 0.55f))
-            plotIsobar(curve40, 40.0, emerald.copy(alpha = 0.85f))
-            plotIsobar(curve60, 60.0, amber.copy(alpha = 0.65f))
+            plotIsobar(curve20, 20.0, iso20Color)
+            plotIsobar(curve40, 40.0, iso40Color)
+            plotIsobar(curve60, 60.0, iso60Color)
 
             // Current point
             val px = pad + ((abg.pH.coerceIn(minPh, maxPh) - minPh) / (maxPh - minPh)).toFloat() * w
             val py = pad + h - (abg.hco3.coerceIn(0.0, maxHco3) / maxHco3).toFloat() * h
-            val ptColor = if (abg.pH in 7.35..7.45) emerald else errorColor
-            drawCircle(ptColor.copy(alpha = 0.28f), radius = 16f, center = Offset(px, py))
+            val isNormalPh = abg.pH in 7.35..7.45
+            val ptColor = if (isNormalPh) emerald else errorColor
+            drawCircle(if (isNormalPh) emeraldPtHalo else errorPtHalo, radius = 16f, center = Offset(px, py))
             drawCircle(ptColor, radius = 7f, center = Offset(px, py))
         }
         Spacer(modifier = Modifier.height(4.dp))
@@ -696,7 +704,9 @@ private fun DavenportPlotCard(
 @Composable
 private fun NernstGradientCard(result: NernstResult, cyan: Color, emerald: Color, amber: Color, isSpanish: Boolean) {
     val corner = remember { CornerRadius(12f, 12f) }
-    val track = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+    val surfaceVariant = MaterialTheme.colorScheme.surfaceVariant
+    val track = remember(surfaceVariant) { surfaceVariant.copy(alpha = 0.55f) }
+    val zeroLineColor = remember(emerald) { emerald.copy(alpha = 0.6f) }
     LabSurfaceCard(borderColor = cyan.copy(alpha = 0.40f)) {
         Text(
             text = if (isSpanish) "GRADIENTE NERNST (${result.ion.symbol} · −110 a +140 mV)" else "NERNST POTENTIAL BAR (${result.ion.symbol} · −110 to +140 mV)",
@@ -712,7 +722,7 @@ private fun NernstGradientCard(result: NernstResult, cyan: Color, emerald: Color
             val zeroX = ((0f - minMv) / (maxMv - minMv)).coerceIn(0f, 1f) * size.width
             val ionX = ((result.equilibriumMv.toFloat() - minMv) / (maxMv - minMv)).coerceIn(0f, 1f) * size.width
             drawLine(amber, Offset(restX, 0f), Offset(restX, size.height), strokeWidth = 4f)
-            drawLine(emerald.copy(alpha = 0.6f), Offset(zeroX, 0f), Offset(zeroX, size.height), strokeWidth = 2f)
+            drawLine(zeroLineColor, Offset(zeroX, 0f), Offset(zeroX, size.height), strokeWidth = 2f)
             drawCircle(cyan, radius = 12f, center = Offset(ionX, size.height / 2f))
         }
         Spacer(modifier = Modifier.height(6.dp))

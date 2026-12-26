@@ -92,7 +92,22 @@ fun SpeedScanGameScreen(
     val cyan = MaterialTheme.colorScheme.primary
     val emerald = MaterialTheme.colorScheme.secondary
     val coral = MaterialTheme.colorScheme.error
-    val gridColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
+    val outline = MaterialTheme.colorScheme.outline
+    val gridColor = remember(outline) { outline.copy(alpha = 0.5f) }
+    val ringColorInner = remember(gridColor) { gridColor.copy(alpha = 0.25f) }
+    val ringColorMid = remember(gridColor) { gridColor.copy(alpha = 0.40f) }
+    val ringColorMain = remember(gridColor) { gridColor.copy(alpha = 0.65f) }
+    val spokeColor = remember(gridColor) { gridColor.copy(alpha = 0.34f) }
+    val fixateHalo = remember(cyan) { cyan.copy(alpha = 0.14f) }
+    val idleHalo = remember(cyan) { cyan.copy(alpha = 0.22f) }
+    val targetHalo = remember(amber) { amber.copy(alpha = 0.34f) }
+    val emeraldHalo = remember(emerald) { emerald.copy(alpha = 0.32f) }
+    val coralHalo = remember(coral) { coral.copy(alpha = 0.32f) }
+    val ringStrokeThin = remember { Stroke(width = 1.2f) }
+    val ringStrokeMid = remember { Stroke(width = 1.4f) }
+    val ringStrokeMain = remember { Stroke(width = 2.0f) }
+    val carRingStroke = remember { Stroke(width = 9f) }
+    val pulseStroke = remember { Stroke(width = 3.5f) }
     val diamondPath = remember { Path() }
 
     // Pre-allocated UFOV visual noise mask buffer (prevents retinal afterimage; zero onDraw allocations)
@@ -238,16 +253,16 @@ fun SpeedScanGameScreen(
                 val ringR = size.minDimension * 0.36f
 
                 // Concentric UFOV reticle rings
-                drawCircle(color = gridColor.copy(alpha = 0.25f), radius = ringR * 0.42f, center = Offset(cx, cy), style = Stroke(width = 1.2f))
-                drawCircle(color = gridColor.copy(alpha = 0.40f), radius = ringR * 0.72f, center = Offset(cx, cy), style = Stroke(width = 1.4f))
-                drawCircle(color = gridColor.copy(alpha = 0.65f), radius = ringR, center = Offset(cx, cy), style = Stroke(width = 2.0f))
-                drawCircle(color = gridColor.copy(alpha = 0.25f), radius = ringR * 1.24f, center = Offset(cx, cy), style = Stroke(width = 1.2f))
+                drawCircle(color = ringColorInner, radius = ringR * 0.42f, center = Offset(cx, cy), style = ringStrokeThin)
+                drawCircle(color = ringColorMid, radius = ringR * 0.72f, center = Offset(cx, cy), style = ringStrokeMid)
+                drawCircle(color = ringColorMain, radius = ringR, center = Offset(cx, cy), style = ringStrokeMain)
+                drawCircle(color = ringColorInner, radius = ringR * 1.24f, center = Offset(cx, cy), style = ringStrokeThin)
 
                 // Radial spokes
                 for (i in 0 until SpeedScanEngine.SECTOR_COUNT) {
                     val ang = sectorAngles[i]
                     drawLine(
-                        color = gridColor.copy(alpha = 0.34f),
+                        color = spokeColor,
                         start = Offset(cx, cy),
                         end = Offset(cx + (cos(ang) * ringR * 1.18f).toFloat(), cy + (sin(ang) * ringR * 1.18f).toFloat()),
                         strokeWidth = 1.2f
@@ -256,7 +271,7 @@ fun SpeedScanGameScreen(
 
                 when (phase) {
                     ScanPhase.FIXATE -> {
-                        drawCircle(color = cyan.copy(alpha = 0.14f), radius = 26f, center = Offset(cx, cy))
+                        drawCircle(color = fixateHalo, radius = 26f, center = Offset(cx, cy))
                         drawLine(color = cyan, start = Offset(cx - 14f, cy), end = Offset(cx + 14f, cy), strokeWidth = 3f)
                         drawLine(color = cyan, start = Offset(cx, cy - 14f), end = Offset(cx, cy + 14f), strokeWidth = 3f)
                     }
@@ -270,12 +285,12 @@ fun SpeedScanGameScreen(
                             diamondPath.close()
                             drawPath(diamondPath, color = cyan)
                         } else {
-                            drawCircle(color = cyan, radius = 24f, center = Offset(cx, cy), style = Stroke(width = 9f))
+                            drawCircle(color = cyan, radius = 24f, center = Offset(cx, cy), style = carRingStroke)
                         }
                         val ang = sectorAngles[trial.peripheralSector]
                         val px = cx + (cos(ang) * ringR).toFloat()
                         val py = cy + (sin(ang) * ringR).toFloat()
-                        drawCircle(color = amber.copy(alpha = 0.34f), radius = 34f, center = Offset(px, py))
+                        drawCircle(color = targetHalo, radius = 34f, center = Offset(px, py))
                         drawCircle(color = amber, radius = 19f, center = Offset(px, py))
                     }
                     ScanPhase.MASK -> {
@@ -298,18 +313,19 @@ fun SpeedScanGameScreen(
                         val ang = sectorAngles[revealSector]
                         val px = cx + (cos(ang) * ringR).toFloat()
                         val py = cy + (sin(ang) * ringR).toFloat()
-                        val c = if (lastTrialCorrect == true) emerald else coral
+                        val ok = lastTrialCorrect == true
+                        val c = if (ok) emerald else coral
                         drawCircle(
                             color = c.copy(alpha = (1f - feedbackPulse * 0.5f) * 0.42f),
                             radius = 22f + feedbackPulse * 28f,
                             center = Offset(px, py),
-                            style = Stroke(width = 3.5f)
+                            style = pulseStroke
                         )
-                        drawCircle(color = c.copy(alpha = 0.32f), radius = 26f, center = Offset(px, py))
+                        drawCircle(color = if (ok) emeraldHalo else coralHalo, radius = 26f, center = Offset(px, py))
                         drawCircle(color = c, radius = 14f, center = Offset(px, py))
                     }
                     else -> {
-                        drawCircle(color = cyan.copy(alpha = 0.22f), radius = 10f, center = Offset(cx, cy))
+                        drawCircle(color = idleHalo, radius = 10f, center = Offset(cx, cy))
                     }
                 }
             }

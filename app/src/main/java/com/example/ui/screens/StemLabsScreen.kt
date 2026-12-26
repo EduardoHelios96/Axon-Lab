@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -19,6 +20,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Architecture
 import androidx.compose.material.icons.rounded.Balance
@@ -27,6 +29,7 @@ import androidx.compose.material.icons.rounded.Casino
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.FactCheck
 import androidx.compose.material.icons.rounded.Gavel
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.GridOn
 import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Info
@@ -35,8 +38,10 @@ import androidx.compose.material.icons.rounded.Percent
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.SortByAlpha
 import androidx.compose.material.icons.rounded.Straighten
+import androidx.compose.material.icons.rounded.Timeline
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.Waves
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
@@ -67,11 +72,13 @@ import com.example.core.engine.LabsFilterEngine
 import com.example.core.engine.MasteryState
 import com.example.core.engine.MutatorEngine
 import com.example.core.engine.ParadoxRegistry
+import com.example.core.engine.SessionContext
 import com.example.core.engine.StemExamSessionRecord
 import com.example.core.engine.StemLabId
 import com.example.core.engine.StemLabRegistry
 import com.example.core.engine.StemProgressEngine
 import com.example.core.engine.StemReadoutScale
+import com.example.core.ui.ContextStrip
 import com.example.core.ui.CrossPrinciplesScreen
 import com.example.core.ui.LabSurfaceCard
 import com.example.core.ui.MutatorBadge
@@ -81,11 +88,15 @@ import com.example.labs.ach.AchLabScreen
 import com.example.labs.bayes.BayesLabScreen
 import com.example.labs.boole.BooleLabScreen
 import com.example.labs.dialectica.DialecticaLabScreen
+import com.example.labs.dynsys.DynSysLabScreen
 import com.example.labs.fermi.FermiLabScreen
 import com.example.labs.gametheory.GameTheoryLabScreen
+import com.example.labs.graph.GraphLabScreen
 import com.example.labs.matrix.MatrixLabScreen
 import com.example.labs.optik.OptikLabScreen
 import com.example.labs.physio.PhysioLabScreen
+import com.example.labs.shannon.ShannonLabScreen
+import com.example.labs.signals.SignalsLabScreen
 import com.example.labs.stoich.StoichLabScreen
 import com.example.labs.truss.TrussLabScreen
 import com.example.ui.theme.LabViolet
@@ -112,7 +123,10 @@ fun StemLabsScreen(
     forcedLaunch: Pair<StemLabId, ChaosMutator>? = null,
     isRouletteRun: Boolean = false,
     onForcedExit: () -> Unit = {},
-    onRouletteExamFinished: () -> Unit = {}
+    onRouletteExamFinished: () -> Unit = {},
+    preSessionCheckEnabled: Boolean = false,
+    onSessionContextSelected: (SessionContext?) -> Unit = {},
+    activeReplaySeed: Long? = null
 ) {
     var activeLabId by remember { mutableStateOf<String?>(null) }
     var showCrossGraph by remember { mutableStateOf(false) }
@@ -158,6 +172,43 @@ fun StemLabsScreen(
         } else {
             ChaosMutator.NONE
         }
+    }
+
+    var contextCheckDone by remember(effectiveLabId, forcedLaunch) { mutableStateOf(false) }
+
+    if (effectiveLabId != null && preSessionCheckEnabled && !contextCheckDone) {
+        BackHandler { handleBack() }
+        Box(
+            modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                modifier = Modifier.widthIn(max = 520.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (activeReplaySeed != null) {
+                    Text(
+                        text = if (isSpanish) "Semilla activa #$activeReplaySeed" else "Active replay seed #$activeReplaySeed",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.tertiary
+                    )
+                }
+                ContextStrip(
+                    isSpanish = isSpanish,
+                    onContinue = { ctx ->
+                        audioEngine.playTick()
+                        onSessionContextSelected(ctx)
+                        contextCheckDone = true
+                    },
+                    onSkip = {
+                        audioEngine.playTick()
+                        onSessionContextSelected(null)
+                        contextCheckDone = true
+                    }
+                )
+            }
+        }
+        return
     }
 
     when (effectiveLabId) {
@@ -326,6 +377,70 @@ fun StemLabsScreen(
             )
             return
         }
+        StemLabRegistry.ID_SHANNON -> {
+            ShannonLabScreen(
+                isSpanish = isSpanish,
+                audioEngine = audioEngine,
+                readoutScale = readoutScale,
+                onExamCompleted = ::handleExamComplete,
+                onBack = ::handleBack,
+                modifier = modifier,
+                onCalibrationRecorded = onCalibrationRecorded,
+                activeMutator = labMutatorFor(StemLabId.SHANNON),
+                startInExamMode = startExam,
+                hideFormulasUntilSubmit = hideFormulas,
+                replaySeed = activeReplaySeed
+            )
+            return
+        }
+        StemLabRegistry.ID_GRAPH -> {
+            GraphLabScreen(
+                isSpanish = isSpanish,
+                audioEngine = audioEngine,
+                readoutScale = readoutScale,
+                onExamCompleted = ::handleExamComplete,
+                onBack = ::handleBack,
+                modifier = modifier,
+                onCalibrationRecorded = onCalibrationRecorded,
+                activeMutator = labMutatorFor(StemLabId.GRAPH),
+                startInExamMode = startExam,
+                hideFormulasUntilSubmit = hideFormulas,
+                replaySeed = activeReplaySeed
+            )
+            return
+        }
+        StemLabRegistry.ID_DYN_SYS -> {
+            DynSysLabScreen(
+                isSpanish = isSpanish,
+                audioEngine = audioEngine,
+                readoutScale = readoutScale,
+                onExamCompleted = ::handleExamComplete,
+                onBack = ::handleBack,
+                modifier = modifier,
+                onCalibrationRecorded = onCalibrationRecorded,
+                activeMutator = labMutatorFor(StemLabId.DYN_SYS),
+                startInExamMode = startExam,
+                hideFormulasUntilSubmit = hideFormulas,
+                replaySeed = activeReplaySeed
+            )
+            return
+        }
+        StemLabRegistry.ID_SIGNALS -> {
+            SignalsLabScreen(
+                isSpanish = isSpanish,
+                audioEngine = audioEngine,
+                readoutScale = readoutScale,
+                onExamCompleted = ::handleExamComplete,
+                onBack = ::handleBack,
+                modifier = modifier,
+                onCalibrationRecorded = onCalibrationRecorded,
+                activeMutator = labMutatorFor(StemLabId.SIGNALS),
+                startInExamMode = startExam,
+                hideFormulasUntilSubmit = hideFormulas,
+                replaySeed = activeReplaySeed
+            )
+            return
+        }
     }
 
     if (showCrossGraph) {
@@ -350,7 +465,11 @@ fun StemLabsScreen(
             StemLabRegistry.ID_PHYSIO,
             StemLabRegistry.ID_ACH,
             StemLabRegistry.ID_DIALECTICA,
-            StemLabRegistry.ID_FERMI
+            StemLabRegistry.ID_FERMI,
+            StemLabRegistry.ID_SHANNON,
+            StemLabRegistry.ID_GRAPH,
+            StemLabRegistry.ID_DYN_SYS,
+            StemLabRegistry.ID_SIGNALS
         )
     }
 
@@ -370,9 +489,9 @@ fun StemLabsScreen(
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = if (isSpanish) {
-                            "11 simuladores universitarios offline con modo Examen, fórmulas y maestría aislada."
+                            "15 simuladores universitarios offline con modo Examen, fórmulas y maestría aislada."
                         } else {
-                            "11 offline university-grade labs with Exam mode, formulas, and isolated mastery."
+                            "15 offline university-grade labs with Exam mode, formulas, and isolated mastery."
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -595,7 +714,7 @@ fun StemLabsScreen(
                 }
             }
 
-            items(visibleItems, key = { it.labId.registryId }) { item ->
+            items(visibleItems, key = { it.labId.registryId }, contentType = { "stem_lab_card" }) { item ->
                 val labEnum = item.labId
                 val lab = labsMetaById[labEnum.registryId] ?: return@items
                 val accent = Color(lab.accentHex)
@@ -620,6 +739,10 @@ fun StemLabsScreen(
                     StemLabRegistry.ID_ACH -> Icons.Rounded.FactCheck
                     StemLabRegistry.ID_DIALECTICA -> Icons.Rounded.Gavel
                     StemLabRegistry.ID_FERMI -> Icons.Rounded.Straighten
+                    StemLabRegistry.ID_SHANNON -> Icons.Rounded.GraphicEq
+                    StemLabRegistry.ID_GRAPH -> Icons.Rounded.Hub
+                    StemLabRegistry.ID_DYN_SYS -> Icons.Rounded.Timeline
+                    StemLabRegistry.ID_SIGNALS -> Icons.Rounded.Waves
                     else -> Icons.Rounded.Biotech
                 }
                 LabSurfaceCard(

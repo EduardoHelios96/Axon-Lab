@@ -178,6 +178,12 @@ fun MatrixLabScreen(
     val polyPath = remember { Path() }
     val targetPath = remember { Path() }
     val targetDash = remember { PathEffect.dashPathEffect(floatArrayOf(12f, 9f), 0f) }
+    val targetStroke = remember(targetDash) { Stroke(width = 3.5f, pathEffect = targetDash) }
+    val polyStroke = remember { Stroke(width = 2.5f) }
+    val axisWhiteColor = remember { Color.White.copy(alpha = 0.35f) }
+    val targetLineColor = remember(amber) { amber.copy(alpha = 0.85f) }
+    val cyanPolyFill = remember(cyan) { cyan.copy(alpha = 0.22f) }
+    val emeraldPolyFill = remember(emerald) { emerald.copy(alpha = 0.22f) }
 
     fun commitExamStep(confidence: Double) {
         val nowMs = System.currentTimeMillis()
@@ -355,7 +361,7 @@ fun MatrixLabScreen(
 
                             for (g in -3..3) {
                                 val stroke = if (g == 0) 2.5f else 1f
-                                val col = if (g == 0) Color.White.copy(alpha = 0.35f) else baseGridColor
+                                val col = if (g == 0) axisWhiteColor else baseGridColor
                                 drawLine(col, toScreen(g.toFloat(), -3f), toScreen(g.toFloat(), 3f), strokeWidth = stroke)
                                 drawLine(col, toScreen(-3f, g.toFloat()), toScreen(3f, g.toFloat()), strokeWidth = stroke)
                             }
@@ -385,7 +391,7 @@ fun MatrixLabScreen(
                             targetPath.lineTo(t2.x, t2.y)
                             targetPath.lineTo(t3.x, t3.y)
                             targetPath.close()
-                            drawPath(targetPath, amber.copy(alpha = 0.85f), style = Stroke(width = 3.5f, pathEffect = targetDash))
+                            drawPath(targetPath, targetLineColor, style = targetStroke)
 
                             polyPath.reset()
                             val p0 = toScreen(0f, 0f)
@@ -398,8 +404,8 @@ fun MatrixLabScreen(
                             polyPath.lineTo(p3.x, p3.y)
                             polyPath.close()
                             val fillColor = if (solved) emerald else cyan
-                            drawPath(polyPath, fillColor.copy(alpha = 0.22f))
-                            drawPath(polyPath, fillColor, style = Stroke(width = 2.5f))
+                            drawPath(polyPath, if (solved) emeraldPolyFill else cyanPolyFill)
+                            drawPath(polyPath, fillColor, style = polyStroke)
 
                             drawLine(cyan, p0, p1, strokeWidth = 6f, cap = StrokeCap.Round)
                             drawCircle(cyan, radius = 8f, center = p1)

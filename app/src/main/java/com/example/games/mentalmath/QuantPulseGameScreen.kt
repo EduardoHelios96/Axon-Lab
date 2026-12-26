@@ -179,10 +179,12 @@ fun QuantPulseGameScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Box(modifier = Modifier.size(54.dp), contentAlignment = Alignment.Center) {
+                val density = androidx.compose.ui.platform.LocalDensity.current
+                val strokePx = remember(density) { with(density) { 5.dp.toPx() } }
+                val timerStroke = remember(strokePx) { Stroke(width = strokePx, cap = StrokeCap.Round) }
                 Canvas(modifier = Modifier.fillMaxSize()) {
-                    val stroke = 5.dp.toPx()
-                    val inset = stroke / 2f
-                    val arcSize = Size(size.width - stroke, size.height - stroke)
+                    val inset = strokePx / 2f
+                    val arcSize = Size(size.width - strokePx, size.height - strokePx)
                     drawArc(
                         color = trackColor,
                         startAngle = 0f,
@@ -190,7 +192,7 @@ fun QuantPulseGameScreen(
                         useCenter = false,
                         topLeft = Offset(inset, inset),
                         size = arcSize,
-                        style = Stroke(width = stroke, cap = StrokeCap.Round)
+                        style = timerStroke
                     )
                     drawArc(
                         color = if (remainingSec <= 10) coral else amber,
@@ -199,7 +201,7 @@ fun QuantPulseGameScreen(
                         useCenter = false,
                         topLeft = Offset(inset, inset),
                         size = arcSize,
-                        style = Stroke(width = stroke, cap = StrokeCap.Round)
+                        style = timerStroke
                     )
                 }
                 Text(

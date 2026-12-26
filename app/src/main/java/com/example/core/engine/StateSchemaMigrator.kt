@@ -16,6 +16,7 @@ data class SanitizedState(
     val oledModeEnabled: Boolean = false,
     val mutatorsEnabled: Boolean = true,
     val paradoxSandboxUnlocked: Boolean = false,
+    val preSessionCheckEnabled: Boolean = false,
     val stemReadoutScaleId: String = StemReadoutScale.NORMAL.id,
     val dailyReminderEnabled: Boolean = false,
     val dailyReminderHour: Int = 20,
@@ -35,7 +36,7 @@ data class SanitizedState(
 
 object StateSchemaMigrator {
 
-    const val CURRENT_SCHEMA_VERSION: Int = 1
+    const val CURRENT_SCHEMA_VERSION: Int = 2
     const val MAX_CALIBRATION_RECORDS: Int = CalibrationEngine.MAX_RECORDS
     const val MAX_SESSIONS: Int = 360
     const val MAX_STEM_EXAMS: Int = 500
@@ -108,6 +109,7 @@ object StateSchemaMigrator {
             oledModeEnabled = toBoolean(snapshotMap["oledModeEnabled"], false),
             mutatorsEnabled = toBoolean(snapshotMap["mutatorsEnabled"], true),
             paradoxSandboxUnlocked = toBoolean(snapshotMap["paradoxSandboxUnlocked"], false),
+            preSessionCheckEnabled = toBoolean(snapshotMap["preSessionCheckEnabled"], false),
             stemReadoutScaleId = sanitizeReadoutScaleId(snapshotMap["stemReadoutScale"]),
             dailyReminderEnabled = toBoolean(snapshotMap["dailyReminderEnabled"], false),
             dailyReminderHour = (toIntOrNull(snapshotMap["dailyReminderHour"]) ?: 20).coerceIn(0, 23),
@@ -148,7 +150,8 @@ object StateSchemaMigrator {
                     startLevel = (toIntOrNull(m["sl"]) ?: 1).coerceIn(1, 9),
                     endLevel = (toIntOrNull(m["el"]) ?: 1).coerceIn(1, 9),
                     trialsCompleted = (toIntOrNull(m["tc"]) ?: 0).coerceAtLeast(0),
-                    correctTrials = (toIntOrNull(m["ct"]) ?: 0).coerceAtLeast(0)
+                    correctTrials = (toIntOrNull(m["ct"]) ?: 0).coerceAtLeast(0),
+                    context = sanitizeContext(m["ctx"])
                 )
             )
         }
@@ -225,11 +228,48 @@ object StateSchemaMigrator {
                     conceptTag = tag,
                     confidence = clampConfidence(m["conf"]),
                     correct = toBoolean(m["ok"], false),
-                    timestampMs = (toLongOrNull(m["ts"]) ?: 0L).coerceAtLeast(0L)
+                    timestampMs = (toLongOrNull(m["ts"]) ?: 0L).coerceAtLeast(0L),
+                    context = sanitizeContext(m["ctx"]),
+                    replaySeed = toLongOrNull(m["seed"])
                 )
             )
         }
         return if (out.size > MAX_CALIBRATION_RECORDS) out.takeLast(MAX_CALIBRATION_RECORDS) else out
+    }
+
+    private fun sanitizeContext(raw: Any?): SessionContext? {
+        val m = raw as? Map<*, *> ?: return null
+        val sleep = SleepBucket.fromCode(m["sleep"] as? String)
+        val alert = toIntOrNull(m["alert"])?.coerceIn(1, 5)
+        val exercise = m["ex"]?.let {
+            when (it) {
+                is Boolean -> it
+                is String -> when (it.trim().lowercase()) {
+                    "true", "1" -> true
+                    "false", "0" -> false
+                    else -> null
+                }
+                else -> null
+            }
+        }
+        val caffeine = m["caf"]?.let {
+            when (it) {
+                is Boolean -> it
+                is String -> when (it.trim().lowercase()) {
+                    "true", "1" -> true
+                    "false", "0" -> false
+                    else -> null
+                }
+                else -> null
+            }
+        }
+        val ctx = SessionContext(
+            sleepBucket = sleep,
+            alertness = alert,
+            exercisedToday = exercise,
+            caffeineRecent = caffeine
+        )
+        return if (ctx.hasAny) ctx else null
     }
 
     private fun sanitizeMasteryStates(raw: Any?): Map<String, MasteryState> {

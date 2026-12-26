@@ -190,6 +190,15 @@ fun OptikLabScreen(
     val bgDeep = MaterialTheme.colorScheme.background
     val gridColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
     val normalDash = remember { PathEffect.dashPathEffect(floatArrayOf(10f, 10f), 0f) }
+    val targetStroke = remember { Stroke(width = 4f) }
+    val normalLineColor = remember(cyan) { cyan.copy(alpha = 0.72f) }
+    val rayGlowColor = remember(rayColor) { rayColor.copy(alpha = 0.25f) }
+    val origGlowColor = remember(rayColor) { rayColor.copy(alpha = 0.35f) }
+    val hitHaloColor = remember(emerald) { emerald.copy(alpha = 0.2f) }
+    val missHaloColor = remember(coral) { coral.copy(alpha = 0.2f) }
+    val boundaryTintColor = remember(cyan, medium2.refractiveIndex) {
+        cyan.copy(alpha = 0.08f + (medium2.refractiveIndex.toFloat() - 1f) * 0.06f)
+    }
     val bgBrush = remember(bgDeep, cyan) {
         Brush.radialGradient(colors = listOf(cyan.copy(alpha = 0.08f), bgDeep))
     }
@@ -370,7 +379,7 @@ fun OptikLabScreen(
                             if (challenge.isBoundaryMode) {
                                 val primary = surfaces.first()
                                 drawRect(
-                                    color = cyan.copy(alpha = 0.08f + (medium2.refractiveIndex.toFloat() - 1f) * 0.06f),
+                                    color = boundaryTintColor,
                                     topLeft = Offset(0f, primary.a.y.toFloat() * sy),
                                     size = Size(size.width, size.height)
                                 )
@@ -398,7 +407,7 @@ fun OptikLabScreen(
                                 val nx = ev.normal.x.toFloat() * 1.9f * sx
                                 val ny = ev.normal.y.toFloat() * 1.9f * sy
                                 drawLine(
-                                    color = cyan.copy(alpha = 0.72f),
+                                    color = normalLineColor,
                                     start = Offset(px - nx, py - ny),
                                     end = Offset(px + nx, py + ny),
                                     strokeWidth = 2.5f,
@@ -410,15 +419,15 @@ fun OptikLabScreen(
                             val tCenter = Offset(tc.x.toFloat() * sx, tc.y.toFloat() * sy)
                             val tRad = challenge.targetRadius.toFloat() * minOf(sx, sy)
                             val targetColor = if (trace.hitTarget) emerald else coral
-                            drawCircle(color = targetColor.copy(alpha = 0.2f), radius = tRad * 1.35f, center = tCenter)
-                            drawCircle(color = targetColor, radius = tRad, center = tCenter, style = Stroke(width = 4f))
+                            drawCircle(color = if (trace.hitTarget) hitHaloColor else missHaloColor, radius = tRad * 1.35f, center = tCenter)
+                            drawCircle(color = targetColor, radius = tRad, center = tCenter, style = targetStroke)
                             drawCircle(color = targetColor, radius = 6f, center = tCenter)
 
                             trace.segments.forEach { seg ->
                                 val p0 = Offset(seg.start.x.toFloat() * sx, seg.start.y.toFloat() * sy)
                                 val p1 = Offset(seg.end.x.toFloat() * sx, seg.end.y.toFloat() * sy)
                                 drawLine(
-                                    color = rayColor.copy(alpha = 0.25f),
+                                    color = rayGlowColor,
                                     start = p0,
                                     end = p1,
                                     strokeWidth = 14f,
@@ -434,7 +443,7 @@ fun OptikLabScreen(
                             }
 
                             val orig = Offset(OptikEngine.SOURCE_ORIGIN.x.toFloat() * sx, OptikEngine.SOURCE_ORIGIN.y.toFloat() * sy)
-                            drawCircle(color = rayColor.copy(alpha = 0.35f), radius = 16f, center = orig)
+                            drawCircle(color = origGlowColor, radius = 16f, center = orig)
                             drawCircle(color = Color.White, radius = 7f, center = orig)
                         }
                     }

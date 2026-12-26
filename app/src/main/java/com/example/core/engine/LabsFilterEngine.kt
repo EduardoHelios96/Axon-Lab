@@ -66,7 +66,11 @@ object LabsFilterEngine {
         StemLabId.BAYES to setOf(LabCategory.BIO_MED, LabCategory.LOGIC_STRATEGY),
         StemLabId.GAME_THEORY to setOf(LabCategory.LOGIC_STRATEGY),
         StemLabId.ACH to setOf(LabCategory.LOGIC_STRATEGY),
-        StemLabId.DIALECTICA to setOf(LabCategory.LOGIC_STRATEGY)
+        StemLabId.DIALECTICA to setOf(LabCategory.LOGIC_STRATEGY),
+        StemLabId.SHANNON to setOf(LabCategory.SCI_ENG, LabCategory.LOGIC_STRATEGY),
+        StemLabId.GRAPH to setOf(LabCategory.SCI_ENG, LabCategory.LOGIC_STRATEGY),
+        StemLabId.DYN_SYS to setOf(LabCategory.SCI_ENG),
+        StemLabId.SIGNALS to setOf(LabCategory.SCI_ENG)
     )
 
     fun categoriesFor(labId: StemLabId): Set<LabCategory> =

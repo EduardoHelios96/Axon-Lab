@@ -128,6 +128,50 @@ object IsomorphismGraph {
             formalMappingEn = "Formal analogy: selfish traffic flow redistribution (Braess) ↔ internal axial load-path redistribution in trusses.",
             breakPointEs = "Límite: las cerchas minimizan energía elástica potencial sin intención estratégica; los conductores optimizan tiempo propio.",
             breakPointEn = "Limit: trusses minimize passive strain energy without agency; drivers optimize individual latency."
+        ),
+        IsomorphismEdge(
+            id = "iso_shannon_bayes",
+            source = StemLabId.SHANNON,
+            target = StemLabId.BAYES,
+            titleEs = "Sorpresa y Actualización KL",
+            titleEn = "Surprise & KL Updating",
+            formalMappingEs = "Analogía formal: divergencia KL D_KL(P‖Q) y entropía esperada ↔ razón de log-verosimilitud (log-odds) en inferencia bayesiana.",
+            formalMappingEn = "Formal analogy: KL divergence D_KL(P‖Q) and expected surprise ↔ log-likelihood ratio updates in Bayesian inference.",
+            breakPointEs = "Límite: KL es asimétrica y no métrica; el cociente de odds bayesiano asume un modelo generativo bien especificado.",
+            breakPointEn = "Limit: KL is asymmetric (not a metric); Bayes odds updates assume a well-specified likelihood model."
+        ),
+        IsomorphismEdge(
+            id = "iso_graph_truss",
+            source = StemLabId.GRAPH,
+            target = StemLabId.TRUSS,
+            titleEs = "Conservación Nodal y Flujo",
+            titleEn = "Nodal Conservation & Flow",
+            formalMappingEs = "Analogía formal: conservación de flujo en grafos (Σ f_in = Σ f_out) ↔ equilibrio nodal de fuerzas (ΣF = 0) en cerchas.",
+            formalMappingEn = "Formal analogy: network flow conservation (Σ f_in = Σ f_out) ↔ static nodal force equilibrium (ΣF = 0) in trusses.",
+            breakPointEs = "Límite: el flujo de redes respeta cotas de capacidad dirigidas (0 ≤ f ≤ c); las barras transmiten tracción/compresión bidireccional.",
+            breakPointEn = "Limit: network flow obeys directed capacity bounds (0 ≤ f ≤ c); truss members carry signed tension or compression."
+        ),
+        IsomorphismEdge(
+            id = "iso_dynsys_matrix",
+            source = StemLabId.DYN_SYS,
+            target = StemLabId.MATRIX,
+            titleEs = "Jacobiano y Estabilidad Local",
+            titleEn = "Jacobian & Local Stability",
+            formalMappingEs = "Analogía formal: traza, determinante y autovalores del Jacobiano clasifican equilibrios locales 2D (nodo, espiral, silla, centro).",
+            formalMappingEn = "Formal analogy: Jacobian trace, determinant, and eigenvalues classify local 2D equilibria (node, spiral, saddle, center).",
+            breakPointEs = "Límite: la linealización falla en ciclos límite no lineales, bifurcaciones y caos global (λ > 0).",
+            breakPointEn = "Limit: linearization breaks on nonlinear limit cycles, bifurcations, and global chaos (λ > 0)."
+        ),
+        IsomorphismEdge(
+            id = "iso_signals_shannon",
+            source = StemLabId.SIGNALS,
+            target = StemLabId.SHANNON,
+            titleEs = "Bases Ortogonales y Límite de Canal",
+            titleEn = "Orthogonal Basis & Channel Limit",
+            formalMappingEs = "Analogía formal: base de Fourier y energía de Parseval (1/N) ↔ codificación eficiente y entropía/capacidad en bits.",
+            formalMappingEn = "Formal analogy: Fourier orthogonal basis and Parseval energy (1/N) ↔ entropy coding and channel capacity in bits.",
+            breakPointEs = "Límite: Nyquist acota el muestreo sin ruido (fₛ > 2f_max); Shannon acota la tasa confiable bajo ruido estocástico.",
+            breakPointEn = "Limit: Nyquist bounds noiseless sampling (fₛ > 2f_max); Shannon bounds reliable bitrate over noisy channels."
         )
     )
 

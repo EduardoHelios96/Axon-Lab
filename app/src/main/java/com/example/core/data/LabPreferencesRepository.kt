@@ -9,14 +9,21 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.core.engine.BackupIntegrityEngine
+import com.example.core.engine.BackupStatus
+import com.example.core.engine.BackupVerification
 import com.example.core.engine.CalibrationEngine
 import com.example.core.engine.CalibrationRecord
 import com.example.core.engine.CognitiveDomain
 import com.example.core.engine.LabRegistry
 import com.example.core.engine.MasteryScheduler
 import com.example.core.engine.MasteryState
+import com.example.core.engine.MergeDiff
 import com.example.core.engine.ModuleDifficultyState
+import com.example.core.engine.SanitizedState
+import com.example.core.engine.SessionContext
 import com.example.core.engine.SessionResult
+import com.example.core.engine.SleepBucket
 import com.example.core.engine.StemExamSessionRecord
 import com.example.core.engine.StemLabId
 import com.example.core.engine.StemMode
@@ -30,6 +37,13 @@ import kotlinx.coroutines.flow.map
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
+
+@androidx.compose.runtime.Immutable
+data class BackupImportPreview(
+    val verification: BackupVerification,
+    val sanitized: SanitizedState?,
+    val diff: MergeDiff
+)
 
 private val Context.axonLabDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "axon_lab_prefs"
@@ -48,8 +62,10 @@ class LabPreferencesRepository(private val context: Context) {
         val ZERO_DISTRACTION = booleanPreferencesKey("zero_distraction_enabled")
         val AMBIENT_PARTICLES = booleanPreferencesKey("ambient_particles_enabled")
         val OLED_MODE_ENABLED = booleanPreferencesKey("oled_mode_enabled")
+        val PREFER_120HZ_ENABLED = booleanPreferencesKey("prefer_120hz_enabled")
         val MUTATORS_ENABLED = booleanPreferencesKey("mutators_auto_enabled")
         val PARADOX_SANDBOX_UNLOCKED = booleanPreferencesKey("paradox_sandbox_unlocked")
+        val PRE_SESSION_CHECK_ENABLED = booleanPreferencesKey("pre_session_check_enabled")
         val STEM_READOUT_SCALE = stringPreferencesKey("stem_readout_scale")
         val DAILY_REMINDER_ENABLED = booleanPreferencesKey("daily_reminder_enabled")
         val DAILY_REMINDER_HOUR = intPreferencesKey("daily_reminder_hour")
@@ -84,8 +100,10 @@ class LabPreferencesRepository(private val context: Context) {
             val zeroDistraction = prefs[Keys.ZERO_DISTRACTION] ?: true
             val ambientParticles = prefs[Keys.AMBIENT_PARTICLES] ?: true
             val oledMode = prefs[Keys.OLED_MODE_ENABLED] ?: false
+            val prefer120Hz = prefs[Keys.PREFER_120HZ_ENABLED] ?: true
             val mutatorsEnabled = prefs[Keys.MUTATORS_ENABLED] ?: true
             val paradoxSandboxUnlocked = prefs[Keys.PARADOX_SANDBOX_UNLOCKED] ?: false
+            val preSessionCheckEnabled = prefs[Keys.PRE_SESSION_CHECK_ENABLED] ?: false
             val readoutScale = StemReadoutScale.fromId(prefs[Keys.STEM_READOUT_SCALE])
             val reminderEnabled = prefs[Keys.DAILY_REMINDER_ENABLED] ?: false
             val reminderHour = (prefs[Keys.DAILY_REMINDER_HOUR] ?: 20).coerceIn(0, 23)
@@ -111,8 +129,10 @@ class LabPreferencesRepository(private val context: Context) {
                 zeroDistractionEnabled = zeroDistraction,
                 ambientParticlesEnabled = ambientParticles,
                 oledModeEnabled = oledMode,
+                prefer120HzEnabled = prefer120Hz,
                 mutatorsEnabled = mutatorsEnabled,
                 paradoxSandboxUnlocked = paradoxSandboxUnlocked,
+                preSessionCheckEnabled = preSessionCheckEnabled,
                 stemReadoutScale = readoutScale,
                 dailyReminderEnabled = reminderEnabled,
                 dailyReminderHour = reminderHour,
@@ -154,12 +174,20 @@ class LabPreferencesRepository(private val context: Context) {
         context.axonLabDataStore.edit { it[Keys.OLED_MODE_ENABLED] = enabled }
     }
 
+    suspend fun setPrefer120HzEnabled(enabled: Boolean) {
+        context.axonLabDataStore.edit { it[Keys.PREFER_120HZ_ENABLED] = enabled }
+    }
+
     suspend fun setMutatorsEnabled(enabled: Boolean) {
         context.axonLabDataStore.edit { it[Keys.MUTATORS_ENABLED] = enabled }
     }
 
     suspend fun setParadoxSandboxUnlocked(enabled: Boolean) {
         context.axonLabDataStore.edit { it[Keys.PARADOX_SANDBOX_UNLOCKED] = enabled }
+    }
+
+    suspend fun setPreSessionCheckEnabled(enabled: Boolean) {
+        context.axonLabDataStore.edit { it[Keys.PRE_SESSION_CHECK_ENABLED] = enabled }
     }
 
     suspend fun setStemReadoutScale(scale: StemReadoutScale) {
@@ -251,10 +279,11 @@ class LabPreferencesRepository(private val context: Context) {
 
     suspend fun exportBackupJson(): String {
         val state = stateFlow.first()
+        val exportedAtMs = System.currentTimeMillis()
         val root = JSONObject().apply {
             put("schema", "axon_lab_backup_v1")
             put("schemaVersion", StateSchemaMigrator.CURRENT_SCHEMA_VERSION)
-            put("exportedAtMs", System.currentTimeMillis())
+            put("exportedAtMs", exportedAtMs)
             put("language", state.language.code)
             put("soundEnabled", state.soundEnabled)
             put("hapticsEnabled", state.hapticsEnabled)
@@ -263,6 +292,7 @@ class LabPreferencesRepository(private val context: Context) {
             put("oledModeEnabled", state.oledModeEnabled)
             put("mutatorsEnabled", state.mutatorsEnabled)
             put("paradoxSandboxUnlocked", state.paradoxSandboxUnlocked)
+            put("preSessionCheckEnabled", state.preSessionCheckEnabled)
             put("stemReadoutScale", state.stemReadoutScale.id)
             put("dailyReminderEnabled", state.dailyReminderEnabled)
             put("dailyReminderHour", state.dailyReminderHour)
@@ -278,49 +308,145 @@ class LabPreferencesRepository(private val context: Context) {
             put("calibrationRecords", JSONArray(encodeCalibrationRecords(state.calibrationRecords)))
             put("masteryStates", JSONObject(encodeMasteryStates(state.masteryStates)))
         }
-        return root.toString(2)
+        return BackupIntegrityEngine.wrapEnvelope(
+            payloadJson = root.toString(2),
+            schemaVersion = StateSchemaMigrator.CURRENT_SCHEMA_VERSION,
+            exportedAtMs = exportedAtMs
+        )
     }
 
-    suspend fun importBackupJson(rawJson: String): Boolean {
+    suspend fun previewBackupImport(rawJson: String): BackupImportPreview {
+        val verification = BackupIntegrityEngine.verifyEnvelope(rawJson)
+        val payloadJson = verification.payloadJson
+        if (!verification.canImport || payloadJson == null) {
+            return BackupImportPreview(
+                verification = verification,
+                sanitized = null,
+                diff = MergeDiff(0, 0, 0, 0)
+            )
+        }
         return runCatching {
-            val trimmed = rawJson.trim()
-            if (!trimmed.startsWith("{")) return false
+            val trimmed = payloadJson.trim()
+            if (!trimmed.startsWith("{")) {
+                return@runCatching BackupImportPreview(
+                    verification = verification.copy(status = BackupStatus.MALFORMED, payloadJson = null),
+                    sanitized = null,
+                    diff = MergeDiff(0, 0, 0, 0)
+                )
+            }
             val root = JSONObject(trimmed)
             val schema = root.optString("schema", "")
-            if (schema.isNotEmpty() && schema != "axon_lab_backup_v1") return false
-
+            if (schema.isNotEmpty() && schema != "axon_lab_backup_v1") {
+                return@runCatching BackupImportPreview(
+                    verification = verification.copy(status = BackupStatus.MALFORMED, payloadJson = null),
+                    sanitized = null,
+                    diff = MergeDiff(0, 0, 0, 0)
+                )
+            }
             val rawMap = jsonObjectToMap(root)
             val rawVersion = if (root.has("schemaVersion")) root.optInt("schemaVersion", 0) else 0
             val sanitized = StateSchemaMigrator.migrate(rawVersion, rawMap)
-            if (sanitized.hadCorruption) return false
+            if (sanitized.hadCorruption) {
+                return@runCatching BackupImportPreview(
+                    verification = verification.copy(status = BackupStatus.MALFORMED, payloadJson = null),
+                    sanitized = null,
+                    diff = MergeDiff(0, 0, 0, 0)
+                )
+            }
+            val current = stateFlow.first()
+            val localIds = buildSet {
+                current.sessions.forEach { add("s:${it.moduleId}_${it.timestampMs}") }
+                current.stemExamRecords.forEach { add("e:${it.labId.registryId}_${it.timestampMs}") }
+                current.calibrationRecords.forEach { add("c:${it.id}") }
+            }
+            val incomingIds = buildSet {
+                sanitized.sessions.forEach { add("s:${it.moduleId}_${it.timestampMs}") }
+                sanitized.stemExamRecords.forEach { add("e:${it.labId.registryId}_${it.timestampMs}") }
+                sanitized.calibrationRecords.forEach { add("c:${it.id}") }
+            }
+            BackupImportPreview(
+                verification = verification,
+                sanitized = sanitized,
+                diff = BackupIntegrityEngine.computeMergeDiff(localIds, incomingIds)
+            )
+        }.getOrElse {
+            BackupImportPreview(
+                verification = BackupVerification(BackupStatus.MALFORMED, 0, 0L, null),
+                sanitized = null,
+                diff = MergeDiff(0, 0, 0, 0)
+            )
+        }
+    }
 
+    suspend fun applyBackupImport(preview: BackupImportPreview, merge: Boolean): Boolean {
+        val sanitized = preview.sanitized ?: return false
+        if (!preview.verification.canImport) return false
+        return runCatching {
             context.axonLabDataStore.edit { prefs ->
-                prefs[Keys.LANGUAGE] = sanitized.languageCode
-                prefs[Keys.SOUND_ENABLED] = sanitized.soundEnabled
-                prefs[Keys.HAPTICS_ENABLED] = sanitized.hapticsEnabled
-                prefs[Keys.ZERO_DISTRACTION] = sanitized.zeroDistractionEnabled
-                prefs[Keys.AMBIENT_PARTICLES] = sanitized.ambientParticlesEnabled
-                prefs[Keys.OLED_MODE_ENABLED] = sanitized.oledModeEnabled
-                prefs[Keys.MUTATORS_ENABLED] = sanitized.mutatorsEnabled
-                prefs[Keys.PARADOX_SANDBOX_UNLOCKED] = sanitized.paradoxSandboxUnlocked
-                prefs[Keys.STEM_READOUT_SCALE] = sanitized.stemReadoutScaleId
-                prefs[Keys.DAILY_REMINDER_ENABLED] = sanitized.dailyReminderEnabled
-                prefs[Keys.DAILY_REMINDER_HOUR] = sanitized.dailyReminderHour
-                prefs[Keys.DAILY_REMINDER_MINUTE] = sanitized.dailyReminderMinute
-                prefs[Keys.SESSION_DURATION] = sanitized.sessionDurationSec
-                prefs[Keys.SHOW_TUTORIAL] = sanitized.showTutorialByDefault
-                prefs[Keys.STREAK_DAYS] = sanitized.streakDays
-                val lastDay = sanitized.lastActiveEpochDay
-                if (lastDay != null) prefs[Keys.LAST_ACTIVE_DAY] = lastDay else prefs.remove(Keys.LAST_ACTIVE_DAY)
-                prefs[Keys.SESSIONS_JSON] = encodeSessions(sanitized.sessions)
-                prefs[Keys.DIFFICULTIES_JSON] = encodeDifficulties(sanitized.difficulties)
-                prefs[Keys.PERSONAL_BESTS_JSON] = encodeBests(sanitized.personalBests)
-                prefs[Keys.STEM_EXAM_RECORDS_JSON] = encodeStemExams(sanitized.stemExamRecords)
-                prefs[Keys.CALIBRATION_RECORDS_JSON] = encodeCalibrationRecords(sanitized.calibrationRecords)
-                prefs[Keys.MASTERY_STATES_JSON] = encodeMasteryStates(sanitized.masteryStates)
+                if (merge) {
+                    val localSessions = decodeSessions(prefs[Keys.SESSIONS_JSON])
+                    val localExams = decodeStemExams(prefs[Keys.STEM_EXAM_RECORDS_JSON])
+                    val localCal = decodeCalibrationRecords(prefs[Keys.CALIBRATION_RECORDS_JSON])
+                    val localMastery = decodeMasteryStates(prefs[Keys.MASTERY_STATES_JSON])
+                    val localBests = decodeBests(prefs[Keys.PERSONAL_BESTS_JSON]).toMutableMap()
+                    val localDiffs = decodeDifficulties(prefs[Keys.DIFFICULTIES_JSON]).toMutableMap()
+
+                    val mergedSessions = BackupIntegrityEngine.mergeSessions(localSessions, sanitized.sessions, maxStoredSessions)
+                    val mergedExams = BackupIntegrityEngine.mergeStemExams(localExams, sanitized.stemExamRecords, maxStoredStemExams)
+                    val mergedCal = BackupIntegrityEngine.mergeCalibrationRecords(localCal, sanitized.calibrationRecords, CalibrationEngine.MAX_RECORDS)
+                    val mergedMastery = BackupIntegrityEngine.mergeMasteryStates(localMastery, sanitized.masteryStates)
+                    sanitized.personalBests.forEach { (k, v) ->
+                        localBests[k] = maxOf(localBests[k] ?: 0.0, v)
+                    }
+                    sanitized.difficulties.forEach { (k, v) ->
+                        val prev = localDiffs[k]
+                        if (prev == null || v.level > prev.level) localDiffs[k] = v
+                    }
+                    val bestStreak = maxOf(prefs[Keys.STREAK_DAYS] ?: 0, sanitized.streakDays)
+                    val latestDay = listOfNotNull(prefs[Keys.LAST_ACTIVE_DAY], sanitized.lastActiveEpochDay).maxOrNull()
+
+                    prefs[Keys.STREAK_DAYS] = bestStreak
+                    if (latestDay != null) prefs[Keys.LAST_ACTIVE_DAY] = latestDay
+                    prefs[Keys.SESSIONS_JSON] = encodeSessions(mergedSessions)
+                    prefs[Keys.DIFFICULTIES_JSON] = encodeDifficulties(localDiffs)
+                    prefs[Keys.PERSONAL_BESTS_JSON] = encodeBests(localBests)
+                    prefs[Keys.STEM_EXAM_RECORDS_JSON] = encodeStemExams(mergedExams)
+                    prefs[Keys.CALIBRATION_RECORDS_JSON] = encodeCalibrationRecords(mergedCal)
+                    prefs[Keys.MASTERY_STATES_JSON] = encodeMasteryStates(mergedMastery)
+                } else {
+                    prefs[Keys.LANGUAGE] = sanitized.languageCode
+                    prefs[Keys.SOUND_ENABLED] = sanitized.soundEnabled
+                    prefs[Keys.HAPTICS_ENABLED] = sanitized.hapticsEnabled
+                    prefs[Keys.ZERO_DISTRACTION] = sanitized.zeroDistractionEnabled
+                    prefs[Keys.AMBIENT_PARTICLES] = sanitized.ambientParticlesEnabled
+                    prefs[Keys.OLED_MODE_ENABLED] = sanitized.oledModeEnabled
+                    prefs[Keys.MUTATORS_ENABLED] = sanitized.mutatorsEnabled
+                    prefs[Keys.PARADOX_SANDBOX_UNLOCKED] = sanitized.paradoxSandboxUnlocked
+                    prefs[Keys.PRE_SESSION_CHECK_ENABLED] = sanitized.preSessionCheckEnabled
+                    prefs[Keys.STEM_READOUT_SCALE] = sanitized.stemReadoutScaleId
+                    prefs[Keys.DAILY_REMINDER_ENABLED] = sanitized.dailyReminderEnabled
+                    prefs[Keys.DAILY_REMINDER_HOUR] = sanitized.dailyReminderHour
+                    prefs[Keys.DAILY_REMINDER_MINUTE] = sanitized.dailyReminderMinute
+                    prefs[Keys.SESSION_DURATION] = sanitized.sessionDurationSec
+                    prefs[Keys.SHOW_TUTORIAL] = sanitized.showTutorialByDefault
+                    prefs[Keys.STREAK_DAYS] = sanitized.streakDays
+                    val lastDay = sanitized.lastActiveEpochDay
+                    if (lastDay != null) prefs[Keys.LAST_ACTIVE_DAY] = lastDay else prefs.remove(Keys.LAST_ACTIVE_DAY)
+                    prefs[Keys.SESSIONS_JSON] = encodeSessions(sanitized.sessions)
+                    prefs[Keys.DIFFICULTIES_JSON] = encodeDifficulties(sanitized.difficulties)
+                    prefs[Keys.PERSONAL_BESTS_JSON] = encodeBests(sanitized.personalBests)
+                    prefs[Keys.STEM_EXAM_RECORDS_JSON] = encodeStemExams(sanitized.stemExamRecords)
+                    prefs[Keys.CALIBRATION_RECORDS_JSON] = encodeCalibrationRecords(sanitized.calibrationRecords)
+                    prefs[Keys.MASTERY_STATES_JSON] = encodeMasteryStates(sanitized.masteryStates)
+                }
             }
             true
         }.getOrDefault(false)
+    }
+
+    suspend fun importBackupJson(rawJson: String): Boolean {
+        val preview = previewBackupImport(rawJson)
+        return applyBackupImport(preview, merge = false)
     }
 
     private fun jsonObjectToMap(obj: JSONObject): Map<String, Any?> {
@@ -386,6 +512,7 @@ class LabPreferencesRepository(private val context: Context) {
                 put("el", s.endLevel)
                 put("tc", s.trialsCompleted)
                 put("ct", s.correctTrials)
+                encodeContext(s.context)?.let { put("ctx", it) }
             }
             arr.put(obj)
         }
@@ -414,7 +541,8 @@ class LabPreferencesRepository(private val context: Context) {
                         startLevel = obj.optInt("sl", 1).coerceAtLeast(1),
                         endLevel = obj.optInt("el", 1).coerceAtLeast(1),
                         trialsCompleted = obj.optInt("tc", 0).coerceAtLeast(0),
-                        correctTrials = obj.optInt("ct", 0).coerceAtLeast(0)
+                        correctTrials = obj.optInt("ct", 0).coerceAtLeast(0),
+                        context = decodeContext(obj.optJSONObject("ctx"))
                     )
                 )
             }
@@ -535,6 +663,8 @@ class LabPreferencesRepository(private val context: Context) {
                     put("conf", rec.clampedConfidence)
                     put("ok", rec.correct)
                     put("ts", rec.timestampMs)
+                    encodeContext(rec.context)?.let { put("ctx", it) }
+                    if (rec.replaySeed != null) put("seed", rec.replaySeed)
                 }
             )
         }
@@ -559,12 +689,36 @@ class LabPreferencesRepository(private val context: Context) {
                         conceptTag = tag,
                         confidence = conf,
                         correct = obj.optBoolean("ok", false),
-                        timestampMs = obj.optLong("ts", 0L)
+                        timestampMs = obj.optLong("ts", 0L),
+                        context = decodeContext(obj.optJSONObject("ctx")),
+                        replaySeed = if (obj.has("seed") && !obj.isNull("seed")) obj.optLong("seed") else null
                     )
                 )
             }
             if (result.size > CalibrationEngine.MAX_RECORDS) result.takeLast(CalibrationEngine.MAX_RECORDS) else result
         }.getOrDefault(emptyList())
+    }
+
+    private fun encodeContext(ctx: SessionContext?): JSONObject? {
+        if (ctx == null || !ctx.hasAny) return null
+        val safe = ctx.sanitized()
+        return JSONObject().apply {
+            safe.sleepBucket?.let { put("sleep", it.code) }
+            safe.alertness?.let { put("alert", it) }
+            safe.exercisedToday?.let { put("ex", it) }
+            safe.caffeineRecent?.let { put("caf", it) }
+        }
+    }
+
+    private fun decodeContext(obj: JSONObject?): SessionContext? {
+        if (obj == null) return null
+        val ctx = SessionContext(
+            sleepBucket = if (obj.has("sleep") && !obj.isNull("sleep")) SleepBucket.fromCode(obj.optString("sleep")) else null,
+            alertness = if (obj.has("alert") && !obj.isNull("alert")) obj.optInt("alert").coerceIn(1, 5) else null,
+            exercisedToday = if (obj.has("ex") && !obj.isNull("ex")) obj.optBoolean("ex") else null,
+            caffeineRecent = if (obj.has("caf") && !obj.isNull("caf")) obj.optBoolean("caf") else null
+        )
+        return if (ctx.hasAny) ctx else null
     }
 
     private fun encodeMasteryStates(map: Map<String, MasteryState>): String {

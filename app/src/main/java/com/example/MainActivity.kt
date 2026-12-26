@@ -2,49 +2,72 @@ package com.example
 
 import android.content.Intent
 import android.graphics.Color as AndroidColor
+import android.hardware.display.DisplayManager
 import android.media.AudioManager
+import android.os.Build
 import android.os.Bundle
+import android.view.Display
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Biotech
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.Science
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.rounded.Biotech
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.core.ui.LocalFormulaDrillRecorder
 import com.example.core.ui.NeuroBackground
 import com.example.core.widget.AxonPulseWidgetProvider
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -53,10 +76,124 @@ import com.example.ui.LabViewModel
 import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.FaqScienceScreen
 import com.example.ui.screens.SessionScreen
+import com.example.ui.screens.SessionVaultScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.StemLabsScreen
 import com.example.ui.theme.AxonLabTheme
+import com.example.ui.theme.NavBarDark
+import com.example.ui.theme.NavBarHairline
+import com.example.ui.theme.OledBgPure
 import java.util.Locale
+
+/**
+ * Symmetrical 24dp hexagonal molecular lattice icon for the Labs tab
+ * (1.8dp uniform stroke, rounded caps & joins matching Panel, Ciencia, and Ajustes).
+ */
+private val LabsIconOutlined: ImageVector by lazy {
+    ImageVector.Builder(
+        name = "LabsLatticeOutlined",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    ).apply {
+        // Outer regular hexagon (strict bilateral & 6-fold symmetry)
+        path(
+            fill = null,
+            stroke = SolidColor(Color.White),
+            strokeLineWidth = 1.8f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round
+        ) {
+            moveTo(12f, 3.2f)
+            lineTo(19.62f, 7.6f)
+            lineTo(19.62f, 16.4f)
+            lineTo(12f, 20.8f)
+            lineTo(4.38f, 16.4f)
+            lineTo(4.38f, 7.6f)
+            close()
+        }
+        // 3 symmetrical 120° triad spokes meeting the inner ring
+        path(
+            fill = null,
+            stroke = SolidColor(Color.White),
+            strokeLineWidth = 1.8f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round
+        ) {
+            moveTo(12f, 3.2f)
+            lineTo(12f, 9.2f)
+            moveTo(19.62f, 16.4f)
+            lineTo(14.42f, 13.4f)
+            moveTo(4.38f, 16.4f)
+            lineTo(9.58f, 13.4f)
+        }
+        // Centered nucleus ring (radius 2.8)
+        path(
+            fill = null,
+            stroke = SolidColor(Color.White),
+            strokeLineWidth = 1.8f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round
+        ) {
+            moveTo(12f, 9.2f)
+            arcTo(2.8f, 2.8f, 0f, isMoreThanHalf = true, isPositiveArc = true, 11.99f, 9.2f)
+            close()
+        }
+    }.build()
+}
+
+private val LabsIconFilled: ImageVector by lazy {
+    ImageVector.Builder(
+        name = "LabsLatticeFilled",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    ).apply {
+        path(
+            fill = SolidColor(Color.White),
+            fillAlpha = 0.22f,
+            stroke = SolidColor(Color.White),
+            strokeLineWidth = 1.8f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round
+        ) {
+            moveTo(12f, 3.2f)
+            lineTo(19.62f, 7.6f)
+            lineTo(19.62f, 16.4f)
+            lineTo(12f, 20.8f)
+            lineTo(4.38f, 16.4f)
+            lineTo(4.38f, 7.6f)
+            close()
+        }
+        path(
+            fill = null,
+            stroke = SolidColor(Color.White),
+            strokeLineWidth = 1.8f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round
+        ) {
+            moveTo(12f, 3.2f)
+            lineTo(12f, 9.2f)
+            moveTo(19.62f, 16.4f)
+            lineTo(14.42f, 13.4f)
+            moveTo(4.38f, 16.4f)
+            lineTo(9.58f, 13.4f)
+        }
+        path(
+            fill = SolidColor(Color.White),
+            stroke = SolidColor(Color.White),
+            strokeLineWidth = 1.8f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round
+        ) {
+            moveTo(12f, 9.2f)
+            arcTo(2.8f, 2.8f, 0f, isMoreThanHalf = true, isPositiveArc = true, 11.99f, 9.2f)
+            close()
+        }
+    }.build()
+}
 
 class MainActivity : ComponentActivity() {
     private val widgetLaunchAction = MutableStateFlow<String?>(null)
@@ -82,15 +219,24 @@ class MainActivity : ComponentActivity() {
                 controller.isAppearanceLightNavigationBars = false
             }
 
+            CompositionLocalProvider(LocalFormulaDrillRecorder provides { vm.recordCalibration(it) }) {
             AxonLabTheme(oledMode = state.oledModeEnabled) {
                 val tab by vm.selectedTab.collectAsStateWithLifecycle()
+                val selectedPreset by vm.selectedPreset.collectAsStateWithLifecycle()
                 val activeSession by vm.activeSession.collectAsStateWithLifecycle()
                 val activeRoulette by vm.activeRoulette.collectAsStateWithLifecycle()
                 val rouletteSummary by vm.rouletteSummary.collectAsStateWithLifecycle()
                 val forcedStemLab by vm.forcedStemLab.collectAsStateWithLifecycle()
                 val backupMessage by vm.backupMessage.collectAsStateWithLifecycle()
+                val importPreview by vm.importPreview.collectAsStateWithLifecycle()
+                val showVault by vm.showVault.collectAsStateWithLifecycle()
+                val activeReplaySeed by vm.activeReplaySeed.collectAsStateWithLifecycle()
                 val pendingWidgetAction by widgetLaunchAction.collectAsStateWithLifecycle()
                 val isSpanish = state.language.isSpanish
+
+                LaunchedEffect(state.prefer120HzEnabled) {
+                    applyPreferredRefreshRate(state.prefer120HzEnabled)
+                }
 
                 LaunchedEffect(pendingWidgetAction) {
                     val action = pendingWidgetAction ?: return@LaunchedEffect
@@ -106,15 +252,20 @@ class MainActivity : ComponentActivity() {
                         val sign = if (d >= 0) "+" else ""
                         "$sign${"%.3f".format(Locale.US, d)}"
                     } else "—"
+                    val titleText = if (summary.presetLabel != null) {
+                        if (isSpanish) "Sesión ${summary.presetLabel} completada" else "${summary.presetLabel} Session Complete"
+                    } else {
+                        if (isSpanish) "Ruleta Anti-Autopiloto completada" else "Anti-Autopilot Roulette Complete"
+                    }
                     AlertDialog(
                         onDismissRequest = { vm.dismissRouletteSummary() },
-                        title = { Text(if (isSpanish) "Ruleta Anti-Autopiloto completada" else "Anti-Autopilot Roulette Complete") },
+                        title = { Text(titleText) },
                         text = {
                             Text(
                                 if (isSpanish) {
-                                    "Pasos: ${summary.stepsCompleted}/3\nBrier: $bBefore → $bAfter (Δ $deltaText)\nRetirados (7/21/60d): ${summary.retiredCount}\nPuntos ciegos activos: ${summary.blindSpotsCount}"
+                                    "Pasos: ${summary.stepsCompleted}\nBrier: $bBefore → $bAfter (Δ $deltaText)\nRetirados (7/21/60d): ${summary.retiredCount}\nPuntos ciegos activos: ${summary.blindSpotsCount}"
                                 } else {
-                                    "Steps: ${summary.stepsCompleted}/3\nBrier: $bBefore → $bAfter (Δ $deltaText)\nRetired (7/21/60d): ${summary.retiredCount}\nActive blind spots: ${summary.blindSpotsCount}"
+                                    "Steps: ${summary.stepsCompleted}\nBrier: $bBefore → $bAfter (Δ $deltaText)\nRetired (7/21/60d): ${summary.retiredCount}\nActive blind spots: ${summary.blindSpotsCount}"
                                 }
                             )
                         },
@@ -126,17 +277,13 @@ class MainActivity : ComponentActivity() {
                     )
                 }
 
-                BackHandler(enabled = activeSession == null && tab != AppTab.DASHBOARD) {
+                BackHandler(enabled = activeSession == null && !showVault && tab != AppTab.DASHBOARD) {
                     vm.selectTab(AppTab.DASHBOARD)
                 }
 
-                val navColors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = MaterialTheme.colorScheme.primary,
-                    selectedTextColor = MaterialTheme.colorScheme.primary,
-                    indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                val primaryAccent = MaterialTheme.colorScheme.primary
+                val inactiveTint = MaterialTheme.colorScheme.onSurfaceVariant
+                val navBg = if (state.oledModeEnabled) OledBgPure else NavBarDark
 
                 NeuroBackground(
                     ambientParticlesEnabled = state.ambientParticlesEnabled,
@@ -147,44 +294,97 @@ class MainActivity : ComponentActivity() {
                         containerColor = Color.Transparent,
                         contentWindowInsets = WindowInsets.safeDrawing,
                         bottomBar = {
-                            if (activeSession == null) {
-                                NavigationBar(
-                                    containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+                            if (activeSession == null && !showVault) {
+                                Surface(
+                                    color = navBg,
                                     tonalElevation = 0.dp,
-                                    windowInsets = WindowInsets.navigationBars
+                                    modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    NavigationBarItem(
-                                        selected = tab == AppTab.DASHBOARD,
-                                        onClick = { vm.selectTab(AppTab.DASHBOARD) },
-                                        modifier = Modifier.testTag("nav_dashboard"),
-                                        icon = { Icon(if (tab == AppTab.DASHBOARD) Icons.Rounded.Dashboard else Icons.Outlined.Dashboard, null) },
-                                        label = { Text(if (isSpanish) "Panel" else "Lab") },
-                                        colors = navColors
-                                    )
-                                    NavigationBarItem(
-                                        selected = tab == AppTab.LABS,
-                                        onClick = { vm.selectTab(AppTab.LABS) },
-                                        modifier = Modifier.testTag("nav_labs"),
-                                        icon = { Icon(if (tab == AppTab.LABS) Icons.Rounded.Biotech else Icons.Outlined.Biotech, null) },
-                                        label = { Text("Labs") },
-                                        colors = navColors
-                                    )
-                                    NavigationBarItem(
-                                        selected = tab == AppTab.FAQ,
-                                        onClick = { vm.selectTab(AppTab.FAQ) },
-                                        modifier = Modifier.testTag("nav_faq"),
-                                        icon = { Icon(if (tab == AppTab.FAQ) Icons.Rounded.Science else Icons.Outlined.Science, null) },
-                                        label = { Text(if (isSpanish) "Ciencia" else "Science") },
-                                        colors = navColors
-                                    )
-                                    NavigationBarItem(
-                                        selected = tab == AppTab.SETTINGS,
-                                        onClick = { vm.selectTab(AppTab.SETTINGS) },
-                                        modifier = Modifier.testTag("nav_settings"),
-                                        icon = { Icon(if (tab == AppTab.SETTINGS) Icons.Rounded.Settings else Icons.Outlined.Settings, null) },
-                                        label = { Text(if (isSpanish) "Ajustes" else "Settings") },
-                                        colors = navColors
-                                    )
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .navigationBarsPadding()
+                                    ) {
+                                        HorizontalDivider(
+                                            thickness = 1.dp,
+                                            color = NavBarHairline
+                                        )
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                                            horizontalArrangement = Arrangement.SpaceEvenly,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            val navItems = listOf(
+                                                Triple(AppTab.DASHBOARD, if (isSpanish) "Panel" else "Lab", "nav_dashboard"),
+                                                Triple(AppTab.LABS, "Labs", "nav_labs"),
+                                                Triple(AppTab.FAQ, if (isSpanish) "Ciencia" else "Science", "nav_faq"),
+                                                Triple(AppTab.SETTINGS, if (isSpanish) "Ajustes" else "Settings", "nav_settings")
+                                            )
+                                            navItems.forEach { (itemTab, label, tag) ->
+                                                val selected = tab == itemTab
+                                                val iconVec = when (itemTab) {
+                                                    AppTab.DASHBOARD -> if (selected) Icons.Rounded.Dashboard else Icons.Outlined.Dashboard
+                                                    AppTab.LABS -> if (selected) LabsIconFilled else LabsIconOutlined
+                                                    AppTab.FAQ -> if (selected) Icons.Rounded.Science else Icons.Outlined.Science
+                                                    AppTab.SETTINGS -> if (selected) Icons.Rounded.Settings else Icons.Outlined.Settings
+                                                }
+                                                Box(
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .heightIn(min = 56.dp)
+                                                        .clip(RoundedCornerShape(14.dp))
+                                                        .clickable { vm.selectTab(itemTab) }
+                                                        .testTag(tag),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Column(
+                                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                                        verticalArrangement = Arrangement.Center
+                                                    ) {
+                                                        // Sleek glowing top pill indicator
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .width(24.dp)
+                                                                .height(2.5.dp)
+                                                                .clip(RoundedCornerShape(99.dp))
+                                                                .background(if (selected) primaryAccent else Color.Transparent)
+                                                        )
+                                                        Spacer(modifier = Modifier.height(5.dp))
+                                                        // Soft active glow pill behind selected icon
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .width(46.dp)
+                                                                .height(28.dp)
+                                                                .clip(RoundedCornerShape(999.dp))
+                                                                .background(
+                                                                    if (selected) primaryAccent.copy(alpha = 0.14f) else Color.Transparent
+                                                                ),
+                                                            contentAlignment = Alignment.Center
+                                                        ) {
+                                                            Icon(
+                                                                imageVector = iconVec,
+                                                                contentDescription = label,
+                                                                tint = if (selected) primaryAccent else inactiveTint,
+                                                                modifier = Modifier.size(22.dp)
+                                                            )
+                                                        }
+                                                        Spacer(modifier = Modifier.height(3.dp))
+                                                        Text(
+                                                            text = label,
+                                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                                fontSize = 11.sp,
+                                                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                                                            ),
+                                                            color = if (selected) primaryAccent else inactiveTint,
+                                                            maxLines = 1
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -207,7 +407,17 @@ class MainActivity : ComponentActivity() {
                                     onToggleMute = { vm.toggleSoundQuick() },
                                     onCommitResult = { mod, prevDiff, res -> vm.commitSessionResult(mod, prevDiff, res) },
                                     onAdvanceOrClose = { vm.advanceOrCloseSession() },
-                                    onExit = { vm.exitSession() }
+                                    onExit = { vm.exitSession() },
+                                    preSessionCheckEnabled = state.preSessionCheckEnabled,
+                                    onSessionContextSelected = { vm.setPendingContext(it) }
+                                )
+                            } else if (showVault) {
+                                SessionVaultScreen(
+                                    isSpanish = isSpanish,
+                                    sessions = state.sessions,
+                                    calibrationRecords = state.calibrationRecords,
+                                    onReplayStemSeed = { lab, seed -> vm.replayStemSeed(lab, seed) },
+                                    onBack = { vm.closeVault() }
                                 )
                             } else {
                                 Crossfade(targetState = tab, label = "main_tab") { currentTab ->
@@ -217,7 +427,11 @@ class MainActivity : ComponentActivity() {
                                             onStartModule = { vm.startSingleModule(it) },
                                             onStartDailyRoutine = { vm.startDailyRoutine() },
                                             onStartRoulette = { vm.startRoulette() },
-                                            onOpenBlindSpot = { vm.openBlindSpotTarget(it) }
+                                            onOpenBlindSpot = { vm.openBlindSpotTarget(it) },
+                                            onOpenVault = { vm.openVault() },
+                                            selectedPreset = selectedPreset,
+                                            onSelectPreset = { vm.selectPreset(it) },
+                                            onStartPreset = { vm.startComposedPreset(it) }
                                         )
                                         AppTab.LABS -> StemLabsScreen(
                                             isSpanish = isSpanish,
@@ -234,7 +448,10 @@ class MainActivity : ComponentActivity() {
                                             forcedLaunch = forcedStemLab,
                                             isRouletteRun = activeRoulette != null,
                                             onForcedExit = { vm.clearForcedStemLab() },
-                                            onRouletteExamFinished = { vm.advanceRouletteFromStemExam() }
+                                            onRouletteExamFinished = { vm.advanceRouletteFromStemExam() },
+                                            preSessionCheckEnabled = state.preSessionCheckEnabled,
+                                            onSessionContextSelected = { vm.setPendingContext(it) },
+                                            activeReplaySeed = activeReplaySeed
                                         )
                                         AppTab.FAQ -> FaqScienceScreen(isSpanish = isSpanish)
                                         AppTab.SETTINGS -> SettingsScreen(
@@ -246,6 +463,7 @@ class MainActivity : ComponentActivity() {
                                             onZeroDistractionToggle = { vm.setZeroDistractionEnabled(it) },
                                             onAmbientParticlesToggle = { vm.setAmbientParticlesEnabled(it) },
                                             onOledModeToggle = { vm.setOledModeEnabled(it) },
+                                            onPrefer120HzToggle = { vm.setPrefer120HzEnabled(it) },
                                             onStemReadoutScaleChange = { vm.setStemReadoutScale(it) },
                                             onMutatorsToggle = { vm.setMutatorsEnabled(it) },
                                             onParadoxSandboxToggle = { vm.setParadoxSandboxUnlocked(it) },
@@ -258,7 +476,12 @@ class MainActivity : ComponentActivity() {
                                             onExportBackup = { vm.exportBackupToUri(it) },
                                             onImportBackup = { vm.importBackupFromUri(it) },
                                             onExportMonthlyReport = { vm.exportMonthlyReportToUri(it) },
-                                            onResetProgress = { vm.resetProgress() }
+                                            onResetProgress = { vm.resetProgress() },
+                                            onPreSessionCheckToggle = { vm.setPreSessionCheckEnabled(it) },
+                                            onOpenVault = { vm.openVault() },
+                                            importPreview = importPreview,
+                                            onConfirmImportBackup = { merge -> vm.confirmImportBackup(merge) },
+                                            onDismissImportPreview = { vm.dismissImportPreview() }
                                         )
                                     }
                                 }
@@ -266,6 +489,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
+            }
             }
         }
     }
@@ -280,5 +504,35 @@ class MainActivity : ComponentActivity() {
         val action = intent?.getStringExtra(AxonPulseWidgetProvider.EXTRA_LAUNCH_ACTION) ?: return
         intent.removeExtra(AxonPulseWidgetProvider.EXTRA_LAUNCH_ACTION)
         widgetLaunchAction.value = action
+    }
+
+    /**
+     * Requests the highest refresh rate matching the current physical resolution only.
+     * Falls back safely to system default (preferredDisplayModeId = 0) when disabled
+     * or on unsupported devices.
+     */
+    private fun applyPreferredRefreshRate(enabled: Boolean) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
+        runCatching {
+            val dm = getSystemService(DisplayManager::class.java) ?: return
+            val display = dm.getDisplay(Display.DEFAULT_DISPLAY) ?: return
+            val attrs = window.attributes
+            if (!enabled) {
+                if (attrs.preferredDisplayModeId != 0) {
+                    attrs.preferredDisplayModeId = 0
+                    window.attributes = attrs
+                }
+                return
+            }
+            val currentMode = display.mode ?: return
+            val bestMode = display.supportedModes
+                .filter { it.physicalWidth == currentMode.physicalWidth && it.physicalHeight == currentMode.physicalHeight }
+                .maxByOrNull { it.refreshRate }
+                ?: return
+            if (attrs.preferredDisplayModeId != bestMode.modeId) {
+                attrs.preferredDisplayModeId = bestMode.modeId
+                window.attributes = attrs
+            }
+        }
     }
 }

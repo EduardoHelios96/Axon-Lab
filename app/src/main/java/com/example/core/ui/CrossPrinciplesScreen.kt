@@ -101,6 +101,18 @@ fun CrossPrinciplesScreen(
         }
     }
     val dashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(12f, 10f), 0f) }
+    val cyanHalo = remember(cyan) { cyan.copy(alpha = 0.25f) }
+    val amberDashed = remember(amber) { amber.copy(alpha = 0.72f) }
+    val slateLocked = remember(slate) { slate.copy(alpha = 0.30f) }
+    val nodeIndexMap = remember(allNodes) {
+        allNodes.withIndex().associate { (idx, id) -> id to idx }
+    }
+    val edgeSourceIdx = remember(evaluations, nodeIndexMap) {
+        IntArray(evaluations.size) { i -> nodeIndexMap[evaluations[i].edge.source] ?: -1 }
+    }
+    val edgeTargetIdx = remember(evaluations, nodeIndexMap) {
+        IntArray(evaluations.size) { i -> nodeIndexMap[evaluations[i].edge.target] ?: -1 }
+    }
 
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
@@ -157,22 +169,22 @@ fun CrossPrinciplesScreen(
                         }
 
                         Canvas(modifier = Modifier.fillMaxSize()) {
-                            evaluations.forEach { ev ->
-                                val sIdx = allNodes.indexOf(ev.edge.source)
-                                val tIdx = allNodes.indexOf(ev.edge.target)
-                                if (sIdx < 0 || tIdx < 0) return@forEach
+                            for (i in evaluations.indices) {
+                                val sIdx = edgeSourceIdx[i]
+                                val tIdx = edgeTargetIdx[i]
+                                if (sIdx < 0 || tIdx < 0) continue
                                 val start = Offset(normX[sIdx] * size.width, normY[sIdx] * size.height)
                                 val end = Offset(normX[tIdx] * size.width, normY[tIdx] * size.height)
-                                when (ev.status) {
+                                when (evaluations[i].status) {
                                     IsomorphismStatus.UNLOCKED -> {
-                                        drawLine(cyan.copy(alpha = 0.25f), start, end, strokeWidth = 10f, cap = StrokeCap.Round)
+                                        drawLine(cyanHalo, start, end, strokeWidth = 10f, cap = StrokeCap.Round)
                                         drawLine(cyan, start, end, strokeWidth = 3.5f, cap = StrokeCap.Round)
                                     }
                                     IsomorphismStatus.PARTIAL -> {
-                                        drawLine(amber.copy(alpha = 0.72f), start, end, strokeWidth = 3f, pathEffect = dashEffect, cap = StrokeCap.Round)
+                                        drawLine(amberDashed, start, end, strokeWidth = 3f, pathEffect = dashEffect, cap = StrokeCap.Round)
                                     }
                                     IsomorphismStatus.LOCKED -> {
-                                        drawLine(slate.copy(alpha = 0.30f), start, end, strokeWidth = 2f, cap = StrokeCap.Round)
+                                        drawLine(slateLocked, start, end, strokeWidth = 2f, cap = StrokeCap.Round)
                                     }
                                 }
                             }
@@ -230,7 +242,7 @@ fun CrossPrinciplesScreen(
                 }
             }
 
-            items(evaluations, key = { it.edge.id }) { ev ->
+            items(evaluations, key = { it.edge.id }, contentType = { "iso_edge" }) { ev ->
                 val color = when (ev.status) {
                     IsomorphismStatus.UNLOCKED -> cyan
                     IsomorphismStatus.PARTIAL -> amber

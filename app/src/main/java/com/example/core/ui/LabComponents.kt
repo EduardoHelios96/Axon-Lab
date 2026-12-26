@@ -35,9 +35,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -47,9 +49,12 @@ import com.example.core.engine.AxonRank
 import com.example.core.engine.BilingualText
 import com.example.core.engine.CognitiveDomain
 import com.example.core.engine.CognitiveGameModule
+import com.example.ui.theme.LabAquaTeal
+import com.example.ui.theme.LabCardFill
+import com.example.ui.theme.LabCyan
 import com.example.ui.theme.LocalOledMode
-import com.example.ui.theme.OledBorderCrisp
-import com.example.ui.theme.OledSurface
+import com.example.ui.theme.NavBarHairline
+import com.example.ui.theme.OledCardFill
 
 fun CognitiveDomain.icon(): ImageVector = when (this) {
     CognitiveDomain.WORKING_MEMORY -> Icons.Rounded.GridView
@@ -60,31 +65,34 @@ fun CognitiveDomain.icon(): ImageVector = when (this) {
     CognitiveDomain.VISUOSPATIAL_MEMORY -> Icons.Rounded.Apps
 }
 
-fun CognitiveDomain.accentColor(): Color = Color(this.accentHex)
+fun CognitiveDomain.accentColor(): Color = when (this) {
+    CognitiveDomain.VISUOSPATIAL_MEMORY -> LabAquaTeal
+    else -> Color(this.accentHex)
+}
 
 @Composable
 fun LabSurfaceCard(
     modifier: Modifier = Modifier,
-    borderColor: Color = if (LocalOledMode.current) OledBorderCrisp else MaterialTheme.colorScheme.outline.copy(alpha = 0.7f),
-    backgroundColor: Color = if (LocalOledMode.current) OledSurface else MaterialTheme.colorScheme.surface.copy(alpha = 0.82f),
+    borderColor: Color? = null,
+    backgroundColor: Color = if (LocalOledMode.current) OledCardFill else LabCardFill,
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val isOled = LocalOledMode.current
-    val stroke = if (isOled) {
-        BorderStroke(1.dp, borderColor)
-    } else {
-        BorderStroke(
-            1.dp,
-            androidx.compose.ui.graphics.Brush.linearGradient(
-                colors = listOf(
-                    borderColor.copy(alpha = (borderColor.alpha * 1.15f).coerceAtMost(1f)),
-                    Color.White.copy(alpha = 0.08f),
-                    borderColor.copy(alpha = (borderColor.alpha * 0.65f).coerceAtMost(1f))
-                )
-            )
-        )
+    val resolvedTop = remember(borderColor, isOled) {
+        if (borderColor != null) {
+            borderColor.copy(alpha = borderColor.alpha.coerceIn(0.16f, 0.55f))
+        } else {
+            LabCyan.copy(alpha = if (isOled) 0.14f else 0.16f)
+        }
     }
+    val resolvedBottom = remember(isOled) {
+        NavBarHairline.copy(alpha = if (isOled) 0.52f else 0.60f)
+    }
+    val specularBrush = remember(resolvedTop, resolvedBottom) {
+        Brush.verticalGradient(colors = listOf(resolvedTop, resolvedBottom))
+    }
+    val stroke = remember(specularBrush) { BorderStroke(1.dp, specularBrush) }
     Surface(
         modifier = if (onClick != null) modifier.clip(MaterialTheme.shapes.large).clickable(onClick = onClick) else modifier,
         shape = MaterialTheme.shapes.large,
@@ -411,8 +419,10 @@ fun DailyStreakPill(
                 } else {
                     if (streakDays == 1) "1 day" else "$streakDays days"
                 },
-                style = MaterialTheme.typography.labelMedium,
-                color = accent
+                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                color = accent,
+                maxLines = 1,
+                softWrap = false
             )
         }
     }

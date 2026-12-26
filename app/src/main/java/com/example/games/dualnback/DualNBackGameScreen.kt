@@ -217,6 +217,7 @@ fun DualNBackGameScreen(
         nBack == 3 -> 0.55f
         else -> 0.25f
     }
+    val cellPulseStroke = remember { Stroke(width = 3.2f) }
 
     Column(
         modifier = modifier
@@ -445,7 +446,7 @@ fun DualNBackGameScreen(
                                             color = Color.White.copy(alpha = (1f - abs(pulseScale - 0.5f)) * 0.45f),
                                             radius = r,
                                             center = Offset(size.width / 2f, size.height / 2f),
-                                            style = Stroke(width = 3.2f)
+                                            style = cellPulseStroke
                                         )
                                     }
                                 } else if (cellIndex == 4 && !isTrail) {

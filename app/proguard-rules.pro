@@ -1,21 +1,35 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# AXON-LAB ProGuard / R8 release rules (applied only when minify is enabled on release).
+# Keeps entry points, receivers, widget updater, pure data models, and org.json contracts safe.
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
+# Entry points & system components
+-keep class com.example.MainActivity { *; }
+-keep class com.example.core.notify.DailyReminderReceiver { *; }
+-keep class com.example.core.widget.AxonPulseWidgetProvider { *; }
+-keep class com.example.core.widget.AxonWidgetUpdater { *; }
+-keep class com.example.core.tile.AxonQuickTileService { *; }
 
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# Keep pure data models & enums intact for backup/migration consistency
+-keep class com.example.core.engine.SessionResult { *; }
+-keep class com.example.core.engine.SessionContext { *; }
+-keep class com.example.core.engine.SleepBucket { *; }
+-keep class com.example.core.engine.CalibrationRecord { *; }
+-keep class com.example.core.engine.MasteryState { *; }
+-keep class com.example.core.engine.ModuleDifficultyState { *; }
+-keep class com.example.core.engine.StemExamSessionRecord { *; }
+-keep class com.example.core.engine.SanitizedState { *; }
+-keep class com.example.core.data.AppLanguage { *; }
+-keep class com.example.core.data.UserLabState { *; }
+-keep enum com.example.core.engine.** { *; }
+-keepclassmembers enum com.example.** {
+    public static **[] values();
+    public static ** valueOf(java.lang.String);
+}
+
+# AndroidX DataStore & org.json safety
+-keep class org.json.** { *; }
+-keepclassmembers class * extends androidx.datastore.preferences.protobuf.GeneratedMessageLite {
+    <fields>;
+}
