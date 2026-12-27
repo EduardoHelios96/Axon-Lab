@@ -125,8 +125,8 @@ fun BrainEvolutionView(
         listOf(
             CorticalZoneSpec(
                 CognitiveDomain.WORKING_MEMORY, "WM", 0.25f, 0.33f,
-                "dlPFC · Dual N-Back (Memoria de trabajo)",
-                "dlPFC · Dual N-Back (Working memory)", LabCyan
+                "dlPFC · N-Back Espacial (Memoria de trabajo)",
+                "dlPFC · Spatial N-Back (Working memory)", LabCyan
             ),
             CorticalZoneSpec(
                 CognitiveDomain.INHIBITORY_CONTROL, "INH", 0.43f, 0.22f,

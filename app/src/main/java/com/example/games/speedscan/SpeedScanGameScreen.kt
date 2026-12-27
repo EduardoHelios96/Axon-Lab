@@ -54,8 +54,11 @@ import androidx.compose.ui.unit.dp
 import com.example.core.audio.ProceduralAudioEngine
 import com.example.core.engine.AdaptiveDifficultyEngine
 import com.example.core.engine.ModuleDifficultyState
+import com.example.core.engine.SemanticHapticType
 import com.example.core.engine.SessionResult
+import com.example.core.ui.EdgePulseKind
 import com.example.core.ui.MetricPill
+import com.example.core.ui.rememberSemanticHaptics
 import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.cos
@@ -74,8 +77,12 @@ fun SpeedScanGameScreen(
     audioEngine: ProceduralAudioEngine,
     onRemainingSecChanged: (Int) -> Unit,
     onSessionFinished: (SessionResult) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    hapticsEnabled: Boolean = true,
+    oneHandedMode: Boolean = false,
+    onEdgePulse: (EdgePulseKind) -> Unit = {}
 ) {
+    val semanticHaptics = rememberSemanticHaptics(hapticsEnabled)
     var currentExposureMs by remember { mutableIntStateOf(difficulty.exposureMs.coerceIn(65, 700)) }
     var trial by remember { mutableStateOf(SpeedScanEngine.nextTrial(currentExposureMs)) }
     var revealSector by remember { mutableIntStateOf(trial.peripheralSector) }
@@ -351,10 +358,14 @@ fun SpeedScanGameScreen(
                                 if (bothCorrect) {
                                     correctTrials++
                                     audioEngine.playHit()
+                                    semanticHaptics.play(SemanticHapticType.HIT)
+                                    onEdgePulse(EdgePulseKind.HIT)
                                     currentExposureMs = (currentExposureMs - 25)
                                         .coerceAtLeast(AdaptiveDifficultyEngine.SPEED_SCAN_MIN_EXPOSURE_MS)
                                 } else {
                                     audioEngine.playMiss()
+                                    semanticHaptics.play(SemanticHapticType.MISS_OR_ERROR)
+                                    onEdgePulse(EdgePulseKind.ERROR)
                                     currentExposureMs = (currentExposureMs + 35)
                                         .coerceAtMost(AdaptiveDifficultyEngine.SPEED_SCAN_MAX_EXPOSURE_MS)
                                 }
@@ -384,7 +395,7 @@ fun SpeedScanGameScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 520.dp)
-                .padding(bottom = 12.dp),
+                .padding(bottom = if (oneHandedMode) 26.dp else 12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             CenterTarget.entries.forEach { target ->
@@ -394,13 +405,14 @@ fun SpeedScanGameScreen(
                         if (phase == ScanPhase.PICK_CENTER) {
                             selectedCenter = target
                             audioEngine.playTick()
+                            semanticHaptics.play(SemanticHapticType.TICK)
                             phase = ScanPhase.PICK_SECTOR
                         }
                     },
                     enabled = phase == ScanPhase.PICK_CENTER || isSelected,
                     modifier = Modifier
                         .weight(1f)
-                        .height(64.dp)
+                        .height(if (oneHandedMode) 72.dp else 64.dp)
                         .testTag("speed_center_${target.name.lowercase()}"),
                     shape = RoundedCornerShape(18.dp),
                     colors = ButtonDefaults.buttonColors(

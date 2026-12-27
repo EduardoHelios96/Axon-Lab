@@ -4,6 +4,9 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.core.audio.AudioBackend
+import com.example.core.audio.AudioDiagnostics
+import com.example.core.audio.AxonSoundEngine
 import com.example.core.audio.ProceduralAudioEngine
 import com.example.core.data.AppLanguage
 import com.example.core.data.BackupImportPreview
@@ -82,10 +85,21 @@ data class RouletteRunUi(
 class LabViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repository = LabPreferencesRepository(application.applicationContext)
+    val soundEngine = AxonSoundEngine(application.applicationContext)
     val audioEngine = ProceduralAudioEngine()
+    val audioDiagnostics: StateFlow<AudioDiagnostics> = soundEngine.diagnostics
+
+    init {
+        audioEngine.attachBus(soundEngine)
+    }
 
     val labState: StateFlow<UserLabState> = repository.stateFlow
-        .onEach { state -> audioEngine.isEnabled = state.soundEnabled }
+        .onEach { state ->
+            audioEngine.isEnabled = state.soundEnabled
+            soundEngine.isEnabled = state.soundEnabled
+            soundEngine.backend = state.audioBackend
+            soundEngine.masterVolume = state.audioMasterVolume
+        }
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000L),
@@ -527,7 +541,27 @@ class LabViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setSoundEnabled(enabled: Boolean) {
         audioEngine.isEnabled = enabled
+        soundEngine.isEnabled = enabled
         viewModelScope.launch { repository.setSoundEnabled(enabled) }
+    }
+
+    fun setAudioBackend(backend: AudioBackend) {
+        soundEngine.backend = backend
+        viewModelScope.launch { repository.setAudioBackend(backend) }
+    }
+
+    fun setAudioMasterVolume(volume: Float) {
+        val safe = if (volume.isFinite()) volume.coerceIn(0f, 1f) else 0.85f
+        soundEngine.masterVolume = safe
+        viewModelScope.launch { repository.setAudioMasterVolume(safe) }
+    }
+
+    fun testAudioBackend(backend: AudioBackend) {
+        soundEngine.testBackend(backend)
+    }
+
+    fun refreshAudioDiagnostics() {
+        soundEngine.refreshDiagnostics()
     }
 
     fun setHapticsEnabled(enabled: Boolean) {
@@ -564,6 +598,14 @@ class LabViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setFrameMetricsDebugEnabled(enabled: Boolean) {
         viewModelScope.launch { repository.setFrameMetricsDebugEnabled(enabled) }
+    }
+
+    fun setVisualEdgePulseEnabled(enabled: Boolean) {
+        viewModelScope.launch { repository.setVisualEdgePulseEnabled(enabled) }
+    }
+
+    fun setOneHandedModeEnabled(enabled: Boolean) {
+        viewModelScope.launch { repository.setOneHandedModeEnabled(enabled) }
     }
 
     fun recordCapstoneCase(record: CapstoneCaseRecord) {
@@ -699,7 +741,7 @@ class LabViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun testAudio() {
-        audioEngine.playLevelUp()
+        soundEngine.testBackend(soundEngine.backend)
     }
 
     fun setSessionDuration(durationSec: Int) {
@@ -720,5 +762,6 @@ class LabViewModel(application: Application) : AndroidViewModel(application) {
     override fun onCleared() {
         super.onCleared()
         audioEngine.release()
+        soundEngine.release()
     }
 }

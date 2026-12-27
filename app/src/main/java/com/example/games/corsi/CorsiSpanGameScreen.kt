@@ -37,8 +37,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -48,8 +46,11 @@ import androidx.compose.ui.unit.dp
 import com.example.core.audio.ProceduralAudioEngine
 import com.example.core.engine.AdaptiveDifficultyEngine
 import com.example.core.engine.ModuleDifficultyState
+import com.example.core.engine.SemanticHapticType
 import com.example.core.engine.SessionResult
+import com.example.core.ui.EdgePulseKind
 import com.example.core.ui.MetricPill
+import com.example.core.ui.rememberSemanticHaptics
 import com.example.ui.theme.LabAmber
 import com.example.ui.theme.LabCoral
 import com.example.ui.theme.LabEmerald
@@ -68,9 +69,11 @@ fun CorsiSpanGameScreen(
     onRemainingSecChanged: (Int) -> Unit,
     onSessionFinished: (SessionResult) -> Unit,
     modifier: Modifier = Modifier,
-    hapticsEnabled: Boolean = true
+    hapticsEnabled: Boolean = true,
+    oneHandedMode: Boolean = false,
+    onEdgePulse: (EdgePulseKind) -> Unit = {}
 ) {
-    val haptic = LocalHapticFeedback.current
+    val semanticHaptics = rememberSemanticHaptics(hapticsEnabled)
     var span by remember { mutableIntStateOf(difficulty.corsiSpan.coerceIn(2, 9)) }
     var backwardMode by remember { mutableStateOf(difficulty.corsiSpan >= 6) }
     var consecutiveHits by remember { mutableIntStateOf(0) }
@@ -142,6 +145,7 @@ fun CorsiSpanGameScreen(
     fun onBlockTapped(blockId: Int) {
         if (finished || phase != CorsiPhase.INPUT) return
         audioEngine.playTick()
+        semanticHaptics.play(SemanticHapticType.TICK)
         tapped.add(blockId)
 
         val idx = tapped.lastIndex
@@ -158,12 +162,14 @@ fun CorsiSpanGameScreen(
                 consecutiveHits++
                 consecutiveMisses = 0
                 audioEngine.playHit()
-                if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                semanticHaptics.play(SemanticHapticType.HIT)
+                onEdgePulse(EdgePulseKind.HIT)
             } else {
                 consecutiveMisses++
                 consecutiveHits = 0
                 audioEngine.playMiss()
-                if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                semanticHaptics.play(SemanticHapticType.MISS_OR_ERROR)
+                onEdgePulse(EdgePulseKind.ERROR)
             }
             val (nextSpan, newHits, newMisses) = AdaptiveDifficultyEngine.stepCorsiSpan(
                 currentSpan = span,
@@ -272,7 +278,10 @@ fun CorsiSpanGameScreen(
                 .fillMaxWidth()
                 .widthIn(max = 380.dp)
                 .weight(1f)
-                .padding(vertical = 10.dp)
+                .padding(
+                    top = if (oneHandedMode) 76.dp else 10.dp,
+                    bottom = if (oneHandedMode) 24.dp else 10.dp
+                )
         ) {
             val fieldW = constraints.maxWidth.toFloat()
             val fieldH = constraints.maxHeight.toFloat()

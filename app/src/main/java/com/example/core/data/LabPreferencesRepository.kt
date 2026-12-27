@@ -5,10 +5,12 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.core.audio.AudioBackend
 import com.example.core.engine.BackupIntegrityEngine
 import com.example.core.engine.BackupStatus
 import com.example.core.engine.BackupVerification
@@ -84,6 +86,10 @@ class LabPreferencesRepository(private val context: Context) {
         val MASTERY_STATES_JSON = stringPreferencesKey("mastery_states_json")
         val CAPSTONE_RECORDS_JSON = stringPreferencesKey("capstone_records_json")
         val FRAME_METRICS_DEBUG_ENABLED = booleanPreferencesKey("frame_metrics_debug_enabled")
+        val VISUAL_EDGE_PULSE_ENABLED = booleanPreferencesKey("visual_edge_pulse_enabled")
+        val ONE_HANDED_MODE_ENABLED = booleanPreferencesKey("one_handed_mode_enabled")
+        val AUDIO_BACKEND = stringPreferencesKey("audio_backend")
+        val AUDIO_MASTER_VOLUME = floatPreferencesKey("audio_master_volume")
     }
 
     private val maxStoredSessions = 360
@@ -127,6 +133,12 @@ class LabPreferencesRepository(private val context: Context) {
             val masteryStates = decodeMasteryStates(prefs[Keys.MASTERY_STATES_JSON])
             val capstoneRecords = decodeCapstoneRecords(prefs[Keys.CAPSTONE_RECORDS_JSON])
             val frameMetricsDebugEnabled = prefs[Keys.FRAME_METRICS_DEBUG_ENABLED] ?: false
+            val visualEdgePulseEnabled = prefs[Keys.VISUAL_EDGE_PULSE_ENABLED] ?: true
+            val oneHandedModeEnabled = prefs[Keys.ONE_HANDED_MODE_ENABLED] ?: false
+            val audioBackend = AudioBackend.fromId(prefs[Keys.AUDIO_BACKEND])
+            val audioMasterVolume = (prefs[Keys.AUDIO_MASTER_VOLUME] ?: 0.85f).let {
+                if (it.isFinite()) it.coerceIn(0f, 1f) else 0.85f
+            }
 
             UserLabState(
                 language = language,
@@ -154,6 +166,10 @@ class LabPreferencesRepository(private val context: Context) {
                 masteryStates = masteryStates,
                 capstoneRecords = capstoneRecords,
                 frameMetricsDebugEnabled = frameMetricsDebugEnabled,
+                visualEdgePulseEnabled = visualEdgePulseEnabled,
+                oneHandedModeEnabled = oneHandedModeEnabled,
+                audioBackend = audioBackend,
+                audioMasterVolume = audioMasterVolume,
                 showTutorialByDefault = showTutorial
             )
         }
@@ -164,6 +180,15 @@ class LabPreferencesRepository(private val context: Context) {
 
     suspend fun setSoundEnabled(enabled: Boolean) {
         context.axonLabDataStore.edit { it[Keys.SOUND_ENABLED] = enabled }
+    }
+
+    suspend fun setAudioBackend(backend: AudioBackend) {
+        context.axonLabDataStore.edit { it[Keys.AUDIO_BACKEND] = backend.id }
+    }
+
+    suspend fun setAudioMasterVolume(volume: Float) {
+        val safe = if (volume.isFinite()) volume.coerceIn(0f, 1f) else 0.85f
+        context.axonLabDataStore.edit { it[Keys.AUDIO_MASTER_VOLUME] = safe }
     }
 
     suspend fun setHapticsEnabled(enabled: Boolean) {
@@ -216,6 +241,14 @@ class LabPreferencesRepository(private val context: Context) {
 
     suspend fun setFrameMetricsDebugEnabled(enabled: Boolean) {
         context.axonLabDataStore.edit { it[Keys.FRAME_METRICS_DEBUG_ENABLED] = enabled }
+    }
+
+    suspend fun setVisualEdgePulseEnabled(enabled: Boolean) {
+        context.axonLabDataStore.edit { it[Keys.VISUAL_EDGE_PULSE_ENABLED] = enabled }
+    }
+
+    suspend fun setOneHandedModeEnabled(enabled: Boolean) {
+        context.axonLabDataStore.edit { it[Keys.ONE_HANDED_MODE_ENABLED] = enabled }
     }
 
     suspend fun recordCapstoneCase(record: CapstoneCaseRecord) {
@@ -328,6 +361,8 @@ class LabPreferencesRepository(private val context: Context) {
             put("exportedAtMs", exportedAtMs)
             put("language", state.language.code)
             put("soundEnabled", state.soundEnabled)
+            put("audioBackend", state.audioBackend.id)
+            put("audioMasterVolume", state.audioMasterVolume.toDouble())
             put("hapticsEnabled", state.hapticsEnabled)
             put("zeroDistractionEnabled", state.zeroDistractionEnabled)
             put("ambientParticlesEnabled", state.ambientParticlesEnabled)
@@ -458,6 +493,8 @@ class LabPreferencesRepository(private val context: Context) {
                 } else {
                     prefs[Keys.LANGUAGE] = sanitized.languageCode
                     prefs[Keys.SOUND_ENABLED] = sanitized.soundEnabled
+                    prefs[Keys.AUDIO_BACKEND] = sanitized.audioBackendId
+                    prefs[Keys.AUDIO_MASTER_VOLUME] = sanitized.audioMasterVolume
                     prefs[Keys.HAPTICS_ENABLED] = sanitized.hapticsEnabled
                     prefs[Keys.ZERO_DISTRACTION] = sanitized.zeroDistractionEnabled
                     prefs[Keys.AMBIENT_PARTICLES] = sanitized.ambientParticlesEnabled
@@ -560,6 +597,10 @@ class LabPreferencesRepository(private val context: Context) {
                     put("vrt", s.correctRtVarSec)
                 }
                 if (s.postMortem.isNotBlank()) put("pm", s.postMortem.trim())
+                if (s.hits != null) put("h", s.hits.coerceAtLeast(0))
+                if (s.misses != null) put("m", s.misses.coerceAtLeast(0))
+                if (s.falseAlarms != null) put("fa", s.falseAlarms.coerceAtLeast(0))
+                if (s.correctRejections != null) put("cr", s.correctRejections.coerceAtLeast(0))
             }
             arr.put(obj)
         }
@@ -593,7 +634,11 @@ class LabPreferencesRepository(private val context: Context) {
                         correctRtVarSec = if (obj.has("vrt") && !obj.isNull("vrt")) {
                             obj.optDouble("vrt").takeIf { it.isFinite() && it > 0.0 }
                         } else null,
-                        postMortem = obj.optString("pm", "").trim()
+                        postMortem = obj.optString("pm", "").trim(),
+                        hits = if (obj.has("h") && !obj.isNull("h")) obj.optInt("h").coerceAtLeast(0) else null,
+                        misses = if (obj.has("m") && !obj.isNull("m")) obj.optInt("m").coerceAtLeast(0) else null,
+                        falseAlarms = if (obj.has("fa") && !obj.isNull("fa")) obj.optInt("fa").coerceAtLeast(0) else null,
+                        correctRejections = if (obj.has("cr") && !obj.isNull("cr")) obj.optInt("cr").coerceAtLeast(0) else null
                     )
                 )
             }

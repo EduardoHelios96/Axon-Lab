@@ -49,6 +49,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.heightIn
+import com.example.core.audio.LocalAxonSound
+import com.example.core.audio.SoundCue
 import com.example.core.data.UserLabState
 import com.example.core.engine.BlindSpot
 import com.example.core.engine.CalibrationEngine
@@ -92,6 +94,7 @@ fun DashboardScreen(
     onSelectPreset: (SessionPreset) -> Unit = {},
     onStartPreset: (SessionPreset) -> Unit = {}
 ) {
+    val axonSound = LocalAxonSound.current
     val isSpanish = state.language.isSpanish
     val nowMs = remember(state.sessions.size, state.calibrationRecords.size) { System.currentTimeMillis() }
     val nowHour = remember(state.sessions.size) { Calendar.getInstance().get(Calendar.HOUR_OF_DAY) }
@@ -160,7 +163,10 @@ fun DashboardScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             IconButton(
-                                onClick = onOpenVault,
+                                onClick = {
+                                    axonSound?.play(SoundCue.UI_TAP)
+                                    onOpenVault()
+                                },
                                 modifier = Modifier.testTag("dashboard_open_vault_button")
                             ) {
                                 Icon(
@@ -209,7 +215,10 @@ fun DashboardScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Surface(
-                            onClick = onStartRoulette,
+                            onClick = {
+                                axonSound?.play(SoundCue.UI_TAP)
+                                onStartRoulette()
+                            },
                             shape = RoundedCornerShape(14.dp),
                             color = cyan,
                             border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
@@ -240,7 +249,10 @@ fun DashboardScreen(
                         }
 
                         Surface(
-                            onClick = { onOpenBlindSpot(calibrationSummary.blindSpots.firstOrNull()) },
+                            onClick = {
+                                axonSound?.play(SoundCue.UI_TAP)
+                                onOpenBlindSpot(calibrationSummary.blindSpots.firstOrNull())
+                            },
                             shape = RoundedCornerShape(14.dp),
                             color = if (blindCount > 0) coral.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surface.copy(alpha = 0.8f),
                             border = BorderStroke(
@@ -406,7 +418,10 @@ fun DashboardScreen(
                     SessionPreset.entries.forEach { preset ->
                         FilterChip(
                             selected = selectedPreset == preset,
-                            onClick = { onSelectPreset(preset) },
+                            onClick = {
+                                axonSound?.play(SoundCue.UI_TAP)
+                                onSelectPreset(preset)
+                            },
                             label = {
                                 Text(
                                     text = preset.id,
@@ -444,6 +459,7 @@ fun DashboardScreen(
                 Spacer(modifier = Modifier.height(8.dp))
                 Button(
                     onClick = {
+                        axonSound?.play(SoundCue.UI_TAP)
                         if (selectedPreset == SessionPreset.DAILY_5M) {
                             onStartDailyRoutine()
                         } else {
@@ -510,7 +526,7 @@ fun DashboardScreen(
                 val diff = state.difficultyFor(module.id)
                 val best = state.bestScoreFor(module.id)
                 val levelBadge = when (module.id) {
-                    LabRegistry.ID_DUAL_N_BACK -> "N=${diff.nBack}"
+                    LabRegistry.ID_SPATIAL_N_BACK -> "N=${diff.nBack}"
                     LabRegistry.ID_SPEED_SCAN -> "${diff.exposureMs}ms"
                     LabRegistry.ID_CORSI_SPAN -> "S=${diff.corsiSpan}"
                     else -> "L${diff.level}"
@@ -519,7 +535,10 @@ fun DashboardScreen(
                 LabSurfaceCard(
                     modifier = Modifier.fillMaxWidth().testTag("module_card_${module.id}"),
                     borderColor = accent.copy(alpha = 0.38f),
-                    onClick = { onStartModule(module) }
+                    onClick = {
+                        axonSound?.play(SoundCue.UI_TAP)
+                        onStartModule(module)
+                    }
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),

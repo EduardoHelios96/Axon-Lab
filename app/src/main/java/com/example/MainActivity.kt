@@ -67,6 +67,8 @@ import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.core.audio.LocalAxonSound
+import com.example.core.audio.SoundCue
 import com.example.core.ui.FrameMetricsOverlayPill
 import com.example.core.ui.LocalFormulaDrillRecorder
 import com.example.core.ui.NeuroBackground
@@ -220,9 +222,13 @@ class MainActivity : ComponentActivity() {
                 controller.isAppearanceLightNavigationBars = false
             }
 
-            CompositionLocalProvider(LocalFormulaDrillRecorder provides { vm.recordCalibration(it) }) {
+            CompositionLocalProvider(
+                LocalFormulaDrillRecorder provides { vm.recordCalibration(it) },
+                LocalAxonSound provides vm.soundEngine
+            ) {
             AxonLabTheme(oledMode = state.oledModeEnabled) {
                 val tab by vm.selectedTab.collectAsStateWithLifecycle()
+                val audioDiagnostics by vm.audioDiagnostics.collectAsStateWithLifecycle()
                 val selectedPreset by vm.selectedPreset.collectAsStateWithLifecycle()
                 val activeSession by vm.activeSession.collectAsStateWithLifecycle()
                 val activeRoulette by vm.activeRoulette.collectAsStateWithLifecycle()
@@ -336,7 +342,12 @@ class MainActivity : ComponentActivity() {
                                                         .weight(1f)
                                                         .heightIn(min = 56.dp)
                                                         .clip(RoundedCornerShape(14.dp))
-                                                        .clickable { vm.selectTab(itemTab) }
+                                                        .clickable {
+                                                            if (tab != itemTab) {
+                                                                vm.soundEngine.play(SoundCue.NAV_TAB)
+                                                            }
+                                                            vm.selectTab(itemTab)
+                                                        }
                                                         .testTag(tag),
                                                     contentAlignment = Alignment.Center
                                                 ) {
@@ -410,7 +421,9 @@ class MainActivity : ComponentActivity() {
                                     onAdvanceOrClose = { vm.advanceOrCloseSession() },
                                     onExit = { vm.exitSession() },
                                     preSessionCheckEnabled = state.preSessionCheckEnabled,
-                                    onSessionContextSelected = { vm.setPendingContext(it) }
+                                    onSessionContextSelected = { vm.setPendingContext(it) },
+                                    visualEdgePulseEnabled = state.visualEdgePulseEnabled,
+                                    oneHandedModeEnabled = state.oneHandedModeEnabled
                                 )
                             } else if (showVault) {
                                 SessionVaultScreen(
@@ -488,7 +501,14 @@ class MainActivity : ComponentActivity() {
                                             onConfirmImportBackup = { merge -> vm.confirmImportBackup(merge) },
                                             onDismissImportPreview = { vm.dismissImportPreview() },
                                             onExportAnkiTsv = { vm.exportAnkiTsvToUri(it) },
-                                            onFrameMetricsDebugToggle = { vm.setFrameMetricsDebugEnabled(it) }
+                                            onFrameMetricsDebugToggle = { vm.setFrameMetricsDebugEnabled(it) },
+                                            onVisualEdgePulseToggle = { vm.setVisualEdgePulseEnabled(it) },
+                                            onOneHandedModeToggle = { vm.setOneHandedModeEnabled(it) },
+                                            audioDiagnostics = audioDiagnostics,
+                                            onAudioBackendChange = { vm.setAudioBackend(it) },
+                                            onAudioVolumeChange = { vm.setAudioMasterVolume(it) },
+                                            onTestAudioBackend = { vm.testAudioBackend(it) },
+                                            onRefreshAudioDiagnostics = { vm.refreshAudioDiagnostics() }
                                         )
                                     }
                                 }

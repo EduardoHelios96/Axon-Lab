@@ -1,6 +1,7 @@
 package com.example.core.data
 
 import androidx.compose.runtime.Immutable
+import com.example.core.audio.AudioBackend
 import com.example.core.engine.CalibrationRecord
 import com.example.core.engine.CapstoneCaseRecord
 import com.example.core.engine.CognitiveDomain
@@ -52,6 +53,10 @@ data class UserLabState(
     val masteryStates: Map<String, MasteryState> = emptyMap(),
     val capstoneRecords: List<CapstoneCaseRecord> = emptyList(),
     val frameMetricsDebugEnabled: Boolean = false,
+    val visualEdgePulseEnabled: Boolean = true,
+    val oneHandedModeEnabled: Boolean = false,
+    val audioBackend: AudioBackend = AudioBackend.SOUND_POOL,
+    val audioMasterVolume: Float = 0.85f,
     val showTutorialByDefault: Boolean = true
 ) {
     fun difficultyFor(moduleId: String): ModuleDifficultyState {

@@ -103,7 +103,11 @@ data class SessionResult(
     val correctTrials: Int,
     val context: SessionContext? = null,
     val correctRtVarSec: Double? = null,
-    val postMortem: String = ""
+    val postMortem: String = "",
+    val hits: Int? = null,
+    val misses: Int? = null,
+    val falseAlarms: Int? = null,
+    val correctRejections: Int? = null
 )
 
 /**

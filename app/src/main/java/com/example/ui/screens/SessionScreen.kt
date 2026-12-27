@@ -64,9 +64,15 @@ import com.example.core.engine.CognitiveGameModule
 import com.example.core.engine.DailyWorkoutSummary
 import com.example.core.engine.LabRegistry
 import com.example.core.engine.ModuleDifficultyState
+import com.example.core.engine.SdtBias
+import com.example.core.engine.SdtEngine
+import com.example.core.engine.SemanticHapticType
 import com.example.core.engine.SessionContext
 import com.example.core.engine.SessionResult
 import com.example.core.ui.ContextStrip
+import com.example.core.ui.EdgeFeedbackPulse
+import com.example.core.ui.EdgePulseEvent
+import com.example.core.ui.EdgePulseKind
 import com.example.core.ui.InteractiveTutorialCard
 import com.example.core.ui.LabSurfaceCard
 import com.example.core.ui.MetricPill
@@ -74,13 +80,15 @@ import com.example.core.ui.ProtocolHeaderBar
 import com.example.core.ui.RankChip
 import com.example.core.ui.ScoreProgressRing
 import com.example.core.ui.accentColor
+import com.example.core.ui.rememberSemanticHaptics
 import com.example.games.corsi.CorsiSpanGameScreen
-import com.example.games.dualnback.DualNBackGameScreen
-import com.example.games.dualnback.NBackMode
 import com.example.games.flanker.FlankerStroopGameScreen
 import com.example.games.mentalmath.QuantPulseGameScreen
+import com.example.games.spatialnback.SpatialNBackGameScreen
 import com.example.games.speedscan.SpeedScanGameScreen
 import com.example.games.taskswitch.TaskSwitchGameScreen
+import com.example.ui.theme.JetBrainsMonoFontFamily
+import java.util.Locale
 import kotlin.math.roundToInt
 
 private enum class SessionStage { PRE_CHECK, TUTORIAL, RUNNING, SUMMARY }
@@ -114,9 +122,18 @@ fun SessionScreen(
     onExit: () -> Unit,
     modifier: Modifier = Modifier,
     preSessionCheckEnabled: Boolean = false,
-    onSessionContextSelected: (SessionContext?) -> Unit = {}
+    onSessionContextSelected: (SessionContext?) -> Unit = {},
+    visualEdgePulseEnabled: Boolean = true,
+    oneHandedModeEnabled: Boolean = false
 ) {
     BackHandler { onExit() }
+    val semanticHaptics = rememberSemanticHaptics(hapticsEnabled)
+    var pulseEvent by remember { mutableStateOf<EdgePulseEvent?>(null) }
+    var pulseSeq by remember { mutableIntStateOf(0) }
+    val fireEdgePulse: (EdgePulseKind) -> Unit = { kind ->
+        pulseSeq++
+        pulseEvent = EdgePulseEvent(id = pulseSeq.toLong(), kind = kind)
+    }
 
     var stage by remember(module.id, queueStepIndex) {
         mutableStateOf(
@@ -129,7 +146,6 @@ fun SessionScreen(
     }
     var remainingSec by remember(module.id, queueStepIndex) { mutableIntStateOf(durationSec) }
     var outcome by remember(module.id, queueStepIndex) { mutableStateOf<SessionOutcomeUi?>(null) }
-    var nBackMode by remember(module.id, queueStepIndex) { mutableStateOf(NBackMode.DUAL) }
 
     val view = LocalView.current
     DisposableEffect(stage, zeroDistractionEnabled, view) {
@@ -168,14 +184,19 @@ fun SessionScreen(
 
     val accent = module.domain.accentColor()
     val levelBadge = when (module.id) {
-        LabRegistry.ID_DUAL_N_BACK -> "N=${difficulty.nBack}"
+        LabRegistry.ID_SPATIAL_N_BACK -> "N=${difficulty.nBack}"
         LabRegistry.ID_SPEED_SCAN -> "${difficulty.exposureMs}ms"
         LabRegistry.ID_CORSI_SPAN -> "S=${difficulty.corsiSpan}"
         else -> "L${difficulty.level}"
     }
 
+    EdgeFeedbackPulse(
+        event = pulseEvent,
+        enabled = visualEdgePulseEnabled,
+        modifier = modifier.fillMaxSize()
+    ) {
     Column(
-        modifier = modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         ProtocolHeaderBar(
@@ -232,31 +253,6 @@ fun SessionScreen(
                             modifier = Modifier.widthIn(max = 520.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            if (module.id == LabRegistry.ID_DUAL_N_BACK) {
-                                LabSurfaceCard(borderColor = accent.copy(alpha = 0.45f)) {
-                                    Text(
-                                        text = if (isSpanish) "MODO DE ENTRADA (RAMPA)" else "ONBOARDING MODE (RAMP)",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = accent
-                                    )
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        NBackMode.entries.forEach { m ->
-                                            FilterChip(
-                                                selected = nBackMode == m,
-                                                onClick = { nBackMode = m },
-                                                label = { Text(m.label(isSpanish)) },
-                                                modifier = Modifier.testTag("nback_mode_${m.name.lowercase()}"),
-                                                colors = FilterChipDefaults.filterChipColors(
-                                                    selectedContainerColor = accent.copy(alpha = 0.24f),
-                                                    selectedLabelColor = accent
-                                                )
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
                             InteractiveTutorialCard(
                                 module = module,
                                 levelText = levelBadge,
@@ -277,21 +273,25 @@ fun SessionScreen(
                         outcome = computed
                         if (computed.newRank.ordinal > computed.previousRank.ordinal) {
                             audioEngine.playLevelUp()
+                            semanticHaptics.play(SemanticHapticType.LEVEL_UP)
+                            fireEdgePulse(EdgePulseKind.LEVEL_UP)
                         } else {
                             audioEngine.playHit()
+                            semanticHaptics.play(SemanticHapticType.HIT)
+                            fireEdgePulse(EdgePulseKind.HIT)
                         }
                         stage = SessionStage.SUMMARY
                     }
                     when (module.id) {
-                        LabRegistry.ID_DUAL_N_BACK -> DualNBackGameScreen(
+                        LabRegistry.ID_SPATIAL_N_BACK -> SpatialNBackGameScreen(
                             difficulty = difficulty,
                             durationSec = durationSec,
                             isSpanish = isSpanish,
-                            audioEngine = audioEngine,
                             onRemainingSecChanged = { remainingSec = it },
                             onSessionFinished = onDone,
-                            mode = nBackMode,
-                            hapticsEnabled = hapticsEnabled
+                            hapticsEnabled = hapticsEnabled,
+                            oneHandedMode = oneHandedModeEnabled,
+                            onEdgePulse = fireEdgePulse
                         )
                         LabRegistry.ID_FLANKER_STROOP -> FlankerStroopGameScreen(
                             difficulty = difficulty,
@@ -300,7 +300,9 @@ fun SessionScreen(
                             audioEngine = audioEngine,
                             onRemainingSecChanged = { remainingSec = it },
                             onSessionFinished = onDone,
-                            hapticsEnabled = hapticsEnabled
+                            hapticsEnabled = hapticsEnabled,
+                            oneHandedMode = oneHandedModeEnabled,
+                            onEdgePulse = fireEdgePulse
                         )
                         LabRegistry.ID_SPEED_SCAN -> SpeedScanGameScreen(
                             difficulty = difficulty,
@@ -308,7 +310,10 @@ fun SessionScreen(
                             isSpanish = isSpanish,
                             audioEngine = audioEngine,
                             onRemainingSecChanged = { remainingSec = it },
-                            onSessionFinished = onDone
+                            onSessionFinished = onDone,
+                            hapticsEnabled = hapticsEnabled,
+                            oneHandedMode = oneHandedModeEnabled,
+                            onEdgePulse = fireEdgePulse
                         )
                         LabRegistry.ID_QUANT_PULSE -> QuantPulseGameScreen(
                             difficulty = difficulty,
@@ -316,7 +321,10 @@ fun SessionScreen(
                             isSpanish = isSpanish,
                             audioEngine = audioEngine,
                             onRemainingSecChanged = { remainingSec = it },
-                            onSessionFinished = onDone
+                            onSessionFinished = onDone,
+                            hapticsEnabled = hapticsEnabled,
+                            oneHandedMode = oneHandedModeEnabled,
+                            onEdgePulse = fireEdgePulse
                         )
                         LabRegistry.ID_TASK_SWITCH -> TaskSwitchGameScreen(
                             difficulty = difficulty,
@@ -324,7 +332,10 @@ fun SessionScreen(
                             isSpanish = isSpanish,
                             audioEngine = audioEngine,
                             onRemainingSecChanged = { remainingSec = it },
-                            onSessionFinished = onDone
+                            onSessionFinished = onDone,
+                            hapticsEnabled = hapticsEnabled,
+                            oneHandedMode = oneHandedModeEnabled,
+                            onEdgePulse = fireEdgePulse
                         )
                         LabRegistry.ID_CORSI_SPAN -> CorsiSpanGameScreen(
                             difficulty = difficulty,
@@ -333,7 +344,9 @@ fun SessionScreen(
                             audioEngine = audioEngine,
                             onRemainingSecChanged = { remainingSec = it },
                             onSessionFinished = onDone,
-                            hapticsEnabled = hapticsEnabled
+                            hapticsEnabled = hapticsEnabled,
+                            oneHandedMode = oneHandedModeEnabled,
+                            onEdgePulse = fireEdgePulse
                         )
                     }
                 }
@@ -355,6 +368,7 @@ fun SessionScreen(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -371,7 +385,7 @@ private fun SessionSummaryContent(
     val res = outcome.result
     val deltaRounded = outcome.weeklyDeltaPercent.roundToInt()
     val levelTransition = when (module.id) {
-        LabRegistry.ID_DUAL_N_BACK -> "N=${res.startLevel} → N=${outcome.newDifficulty.nBack}"
+        LabRegistry.ID_SPATIAL_N_BACK -> "N=${res.startLevel} → N=${outcome.newDifficulty.nBack}"
         LabRegistry.ID_SPEED_SCAN -> "${outcome.newDifficulty.exposureMs}ms"
         LabRegistry.ID_CORSI_SPAN -> "S=${res.startLevel} → S=${outcome.newDifficulty.corsiSpan}"
         else -> "L${res.startLevel} → L${outcome.newDifficulty.level}"
@@ -484,6 +498,50 @@ private fun SessionSummaryContent(
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))
+                val sdtResult = remember(res, isSpanish) { SdtEngine.fromSession(res, isSpanish) }
+                if (sdtResult != null && sdtResult.isValid) {
+                    val biasColor = when (sdtResult.bias) {
+                        SdtBias.LIBERAL -> MaterialTheme.colorScheme.error
+                        SdtBias.CONSERVATIVE -> MaterialTheme.colorScheme.tertiary
+                        SdtBias.NEUTRAL -> MaterialTheme.colorScheme.secondary
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                        border = BorderStroke(1.dp, accent.copy(alpha = 0.35f)),
+                        modifier = Modifier.fillMaxWidth().testTag("session_sdt_summary_card")
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = String.format(Locale.US, "d' = %.2f  ·  c = %+.2f", sdtResult.dPrime, sdtResult.criterion),
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    fontFeatureSettings = "tnum"
+                                ),
+                                color = accent,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = biasColor.copy(alpha = 0.16f),
+                                border = BorderStroke(1.dp, biasColor.copy(alpha = 0.5f))
+                            ) {
+                                Text(
+                                    text = sdtResult.localizedBias(isSpanish),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = biasColor,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                }
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)

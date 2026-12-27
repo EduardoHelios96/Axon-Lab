@@ -41,8 +41,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.core.audio.ProceduralAudioEngine
 import com.example.core.engine.ModuleDifficultyState
+import com.example.core.engine.SemanticHapticType
 import com.example.core.engine.SessionResult
+import com.example.core.ui.EdgePulseKind
 import com.example.core.ui.MetricPill
+import com.example.core.ui.rememberSemanticHaptics
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LabAmber
 import com.example.ui.theme.LabCoral
@@ -59,8 +62,12 @@ fun TaskSwitchGameScreen(
     audioEngine: ProceduralAudioEngine,
     onRemainingSecChanged: (Int) -> Unit,
     onSessionFinished: (SessionResult) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    hapticsEnabled: Boolean = true,
+    oneHandedMode: Boolean = false,
+    onEdgePulse: (EdgePulseKind) -> Unit = {}
 ) {
+    val semanticHaptics = rememberSemanticHaptics(hapticsEnabled)
     var ruleSet by remember {
         mutableStateOf(if (difficulty.level >= 3) SwitchRuleSet.NUMBER_LETTER else SwitchRuleSet.COLOR_SHAPE)
     }
@@ -117,9 +124,13 @@ fun TaskSwitchGameScreen(
             correctTrials++
             if (trial.isSwitchTrial) switchRts.add(rt) else repeatRts.add(rt)
             audioEngine.playHit()
+            semanticHaptics.play(SemanticHapticType.HIT)
+            onEdgePulse(EdgePulseKind.HIT)
             flashState = true
         } else {
             audioEngine.playMiss()
+            semanticHaptics.play(SemanticHapticType.MISS_OR_ERROR)
+            onEdgePulse(EdgePulseKind.ERROR)
             flashState = false
         }
         trial = TaskSwitchEngine.nextTrial(ruleSet, trial.rule, difficulty.level)
@@ -279,14 +290,14 @@ fun TaskSwitchGameScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 520.dp)
-                .padding(bottom = 12.dp),
+                .padding(bottom = if (oneHandedMode) 26.dp else 12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Button(
                 onClick = { submit(choseLeft = true) },
                 modifier = Modifier
                     .weight(1f)
-                    .height(70.dp)
+                    .height(if (oneHandedMode) 78.dp else 70.dp)
                     .testTag("taskswitch_left_button"),
                 shape = RoundedCornerShape(18.dp),
                 colors = ButtonDefaults.buttonColors(
@@ -305,7 +316,7 @@ fun TaskSwitchGameScreen(
                 onClick = { submit(choseLeft = false) },
                 modifier = Modifier
                     .weight(1f)
-                    .height(70.dp)
+                    .height(if (oneHandedMode) 78.dp else 70.dp)
                     .testTag("taskswitch_right_button"),
                 shape = RoundedCornerShape(18.dp),
                 colors = ButtonDefaults.buttonColors(

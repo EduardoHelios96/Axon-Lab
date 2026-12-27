@@ -120,9 +120,9 @@ private val labMetricSpecs: List<LabMetricSpec> = listOf(
         extractor = { it.endLevel.coerceIn(2, 9).toDouble() }
     ),
     LabMetricSpec(
-        moduleId = LabRegistry.ID_DUAL_N_BACK,
-        titleEs = "Dual N-Back · Nivel N máximo",
-        titleEn = "Dual N-Back · Max N Level",
+        moduleId = LabRegistry.ID_SPATIAL_N_BACK,
+        titleEs = "N-Back Espacial · Nivel N máximo",
+        titleEn = "Spatial N-Back · Max N Level",
         subtitleEs = "Profundidad de actualización (1–6)",
         subtitleEn = "Updating depth reached (1–6)",
         unit = "N",

@@ -49,8 +49,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.core.audio.ProceduralAudioEngine
 import com.example.core.engine.ModuleDifficultyState
+import com.example.core.engine.SemanticHapticType
 import com.example.core.engine.SessionResult
+import com.example.core.ui.EdgePulseKind
 import com.example.core.ui.MetricPill
+import com.example.core.ui.rememberSemanticHaptics
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import kotlinx.coroutines.delay
 
@@ -62,8 +65,12 @@ fun QuantPulseGameScreen(
     audioEngine: ProceduralAudioEngine,
     onRemainingSecChanged: (Int) -> Unit,
     onSessionFinished: (SessionResult) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    hapticsEnabled: Boolean = true,
+    oneHandedMode: Boolean = false,
+    onEdgePulse: (EdgePulseKind) -> Unit = {}
 ) {
+    val semanticHaptics = rememberSemanticHaptics(hapticsEnabled)
     var problem by remember { mutableStateOf(QuantPulseEngine.generateProblem(difficulty.level)) }
     var questionShownNs by remember { mutableLongStateOf(System.nanoTime()) }
     var totalTrials by remember { mutableIntStateOf(0) }
@@ -154,11 +161,15 @@ fun QuantPulseGameScreen(
             activeTip = null
             magnitudeHint = null
             audioEngine.playHit()
+            semanticHaptics.play(SemanticHapticType.HIT)
+            onEdgePulse(EdgePulseKind.HIT)
         } else {
             streak = 0
             activeTip = problem.shortcutTip.resolve(isSpanish)
             magnitudeHint = problem.buildMagnitudeHint(index)
             audioEngine.playMiss()
+            semanticHaptics.play(SemanticHapticType.MISS_OR_ERROR)
+            onEdgePulse(EdgePulseKind.ERROR)
         }
         advanceCounter++
     }
@@ -352,7 +363,7 @@ fun QuantPulseGameScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 520.dp)
-                .padding(bottom = 12.dp),
+                .padding(bottom = if (oneHandedMode) 26.dp else 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             val rows = problem.options.chunked(2)
@@ -368,7 +379,7 @@ fun QuantPulseGameScreen(
                             onClick = { answer(optionIdx) },
                             modifier = Modifier
                                 .weight(1f)
-                                .height(64.dp)
+                                .height(if (oneHandedMode) 72.dp else 64.dp)
                                 .testTag("quant_option_$optionIdx"),
                             shape = RoundedCornerShape(16.dp),
                             colors = ButtonDefaults.buttonColors(

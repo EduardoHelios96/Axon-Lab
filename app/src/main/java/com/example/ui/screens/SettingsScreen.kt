@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
@@ -34,12 +36,15 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.OfflineBolt
+import androidx.compose.material.icons.rounded.PhonelinkSetup
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material.icons.rounded.Vibration
+import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -49,28 +54,43 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.core.audio.AudioBackend
+import com.example.core.audio.AudioDiagnostics
+import com.example.core.audio.LocalAxonSound
+import com.example.core.audio.SoundCue
 import com.example.core.data.AppLanguage
 import com.example.core.data.BackupImportPreview
 import com.example.core.data.UserLabState
 import com.example.core.engine.BackupStatus
+import com.example.core.engine.SemanticHapticType
 import com.example.core.engine.StemReadoutScale
 import com.example.core.notify.DailyReminderScheduler
 import com.example.core.ui.LabSurfaceCard
+import com.example.core.ui.rememberSemanticHaptics
 import com.example.ui.theme.JetBrainsMonoFontFamily
 
 @Composable
@@ -102,14 +122,36 @@ fun SettingsScreen(
     onConfirmImportBackup: (merge: Boolean) -> Unit = {},
     onDismissImportPreview: () -> Unit = {},
     onExportAnkiTsv: (Uri) -> Unit = {},
-    onFrameMetricsDebugToggle: (Boolean) -> Unit = {}
+    onFrameMetricsDebugToggle: (Boolean) -> Unit = {},
+    onVisualEdgePulseToggle: (Boolean) -> Unit = {},
+    onOneHandedModeToggle: (Boolean) -> Unit = {},
+    audioDiagnostics: AudioDiagnostics = AudioDiagnostics(),
+    onAudioBackendChange: (AudioBackend) -> Unit = {},
+    onAudioVolumeChange: (Float) -> Unit = {},
+    onTestAudioBackend: (AudioBackend) -> Unit = { onTestSound() },
+    onRefreshAudioDiagnostics: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    val axonSound = LocalAxonSound.current
+    val semanticHaptics = rememberSemanticHaptics(state.hapticsEnabled)
     val isSpanish = state.language.isSpanish
     var showResetDialog by remember { mutableStateOf(false) }
     var showTimePickerDialog by remember { mutableStateOf(false) }
     var reminderDeniedHint by remember { mutableStateOf(false) }
     var pendingTime by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    var reportCopied by remember { mutableStateOf(false) }
+    var localVolume by remember(state.audioMasterVolume) { mutableFloatStateOf(state.audioMasterVolume) }
+
+    LaunchedEffect(Unit) {
+        onRefreshAudioDiagnostics()
+    }
+    LaunchedEffect(reportCopied) {
+        if (reportCopied) {
+            kotlinx.coroutines.delay(1800L)
+            reportCopied = false
+        }
+    }
     var versionTapCount by remember { mutableIntStateOf(0) }
     var debugPanelRevealed by remember(state.frameMetricsDebugEnabled) {
         mutableStateOf(state.frameMetricsDebugEnabled)
@@ -414,44 +456,269 @@ fun SettingsScreen(
                 }
             }
 
-            // Procedural Audio
+            // Ornamental Global Audio Bus + 3-Engine Live Diagnostic Console
             item {
-                LabSurfaceCard {
+                LabSurfaceCard(borderColor = emerald.copy(alpha = 0.36f)) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(1f).padding(end = 8.dp)
                         ) {
                             Icon(Icons.AutoMirrored.Rounded.VolumeUp, contentDescription = null, tint = emerald)
                             Column {
                                 Text(
-                                    text = if (isSpanish) "Audio procedural" else "Procedural audio",
+                                    text = if (isSpanish) "Audio ornamental" else "Ornamental audio",
                                     style = MaterialTheme.typography.titleMedium,
                                     color = MaterialTheme.colorScheme.onBackground
                                 )
                                 Text(
-                                    text = if (isSpanish) "Tonos PCM 44.1 kHz para N-Back y aciertos" else "44.1 kHz PCM tones for N-Back & cues",
+                                    text = if (isSpanish) {
+                                        "Sonido global con 3 motores independientes"
+                                    } else {
+                                        "Global cues with 3 independent backends"
+                                    },
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
-                        Switch(checked = state.soundEnabled, onCheckedChange = onSoundToggle, modifier = Modifier.testTag("sound_toggle_switch"))
+                        Switch(
+                            checked = state.soundEnabled,
+                            onCheckedChange = { enabled ->
+                                onSoundToggle(enabled)
+                                if (enabled) axonSound?.play(SoundCue.TOGGLE_ON)
+                            },
+                            modifier = Modifier.testTag("sound_toggle_switch")
+                        )
                     }
+
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = if (isSpanish) {
+                            "Audio 100% ornamental: ningún protocolo ni lab depende de él."
+                        } else {
+                            "100% ornamental audio: no protocol or lab depends on it."
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
                     Spacer(modifier = Modifier.height(10.dp))
-                    OutlinedButton(
-                        onClick = onTestSound,
-                        enabled = state.soundEnabled,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.height(48.dp).testTag("test_audio_button")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(if (isSpanish) "Probar tono" else "Test tone")
+                        Text(
+                            text = if (isSpanish) "Ganancia maestra" else "Master gain",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = "${(localVolume * 100f).toInt().coerceIn(0, 100)}%",
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontFamily = JetBrainsMonoFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            color = emerald
+                        )
                     }
+                    Slider(
+                        value = localVolume,
+                        onValueChange = { localVolume = it },
+                        onValueChangeFinished = {
+                            onAudioVolumeChange(localVolume)
+                            axonSound?.play(SoundCue.UI_TAP)
+                        },
+                        valueRange = 0f..1f,
+                        modifier = Modifier.fillMaxWidth().testTag("audio_volume_slider")
+                    )
+
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = if (isSpanish) "Motor activo" else "Active backend",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        AudioBackend.entries.forEach { option ->
+                            FilterChip(
+                                selected = state.audioBackend == option,
+                                onClick = {
+                                    onAudioBackendChange(option)
+                                    axonSound?.play(SoundCue.UI_TAP)
+                                },
+                                label = { Text(option.label, maxLines = 1, softWrap = false) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("audio_backend_${option.id}_chip"),
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = emerald.copy(alpha = 0.22f),
+                                    selectedLabelColor = emerald
+                                )
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = if (isSpanish) "Prueba directa por motor (ignora silencio)" else "Direct backend test (bypasses mute)",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { onTestAudioBackend(AudioBackend.SOUND_POOL) },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("test_audio_wav_button"),
+                            contentPadding = PaddingValues(horizontal = 6.dp)
+                        ) {
+                            Text("Test WAV", maxLines = 1, softWrap = false, fontSize = 12.sp)
+                        }
+                        OutlinedButton(
+                            onClick = { onTestAudioBackend(AudioBackend.TONE_GEN) },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("test_audio_tone_button"),
+                            contentPadding = PaddingValues(horizontal = 6.dp)
+                        ) {
+                            Text("Test Tone", maxLines = 1, softWrap = false, fontSize = 12.sp)
+                        }
+                        OutlinedButton(
+                            onClick = { onTestAudioBackend(AudioBackend.AUDIO_TRACK) },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("test_audio_pcm_button"),
+                            contentPadding = PaddingValues(horizontal = 6.dp)
+                        ) {
+                            Text("Test PCM", maxLines = 1, softWrap = false, fontSize = 12.sp)
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = Color(0xFF050811),
+                        border = BorderStroke(1.dp, cyan.copy(alpha = 0.28f)),
+                        modifier = Modifier.fillMaxWidth().testTag("audio_diagnostics_box")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = if (isSpanish) "Diagnóstico en vivo" else "Live Diagnostics",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = cyan
+                            )
+                            val diagStyle = MaterialTheme.typography.bodySmall.copy(
+                                fontFamily = JetBrainsMonoFontFamily,
+                                fontSize = 11.sp,
+                                lineHeight = 16.sp,
+                                fontFeatureSettings = "tnum"
+                            )
+                            val outs = if (audioDiagnostics.outputDevices.isEmpty()) {
+                                if (isSpanish) "Ninguno" else "None"
+                            } else {
+                                audioDiagnostics.outputDevices.joinToString(", ")
+                            }
+                            Text(
+                                text = "STREAM_MUSIC: ${audioDiagnostics.streamMusicVol}/${audioDiagnostics.streamMusicMax}  |  Ringer: ${audioDiagnostics.ringerModeLabel}",
+                                style = diagStyle,
+                                color = MaterialTheme.colorScheme.onBackground
+                            )
+                            Text(
+                                text = "Mode: ${audioDiagnostics.audioModeLabel}  |  Focus: ${audioDiagnostics.audioFocusStatus}",
+                                style = diagStyle,
+                                color = MaterialTheme.colorScheme.onBackground
+                            )
+                            Text(
+                                text = "Outputs: $outs",
+                                style = diagStyle,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = if (isSpanish) {
+                                    "SoundPool cargados: ${audioDiagnostics.soundPoolLoadedCount}/${audioDiagnostics.soundPoolTotalCount}  |  Cache: ${audioDiagnostics.wavCacheBytes} B"
+                                } else {
+                                    "SoundPool loaded: ${audioDiagnostics.soundPoolLoadedCount}/${audioDiagnostics.soundPoolTotalCount}  |  Cache: ${audioDiagnostics.wavCacheBytes} B"
+                                },
+                                style = diagStyle,
+                                color = emerald
+                            )
+                            Text(
+                                text = if (isSpanish) {
+                                    "Última prueba [${audioDiagnostics.lastTestBackend}]: ${audioDiagnostics.lastTestStatus}"
+                                } else {
+                                    "Last test [${audioDiagnostics.lastTestBackend}]: ${audioDiagnostics.lastTestStatus}"
+                                },
+                                style = diagStyle,
+                                color = if (audioDiagnostics.lastTestStatus.startsWith("ERR")) coral else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                axonSound?.play(SoundCue.UI_TAP)
+                                onRefreshAudioDiagnostics()
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("audio_diag_refresh_button")
+                        ) {
+                            Icon(Icons.Rounded.Refresh, contentDescription = null)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(if (isSpanish) "Refrescar" else "Refresh", maxLines = 1)
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                axonSound?.play(SoundCue.UI_TAP)
+                                val report = audioDiagnostics.formatReport(
+                                    activeBackend = state.audioBackend,
+                                    enabled = state.soundEnabled,
+                                    masterVolume = localVolume,
+                                    isSpanish = isSpanish
+                                )
+                                clipboard.setText(AnnotatedString(report))
+                                reportCopied = true
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("audio_diag_copy_button")
+                        ) {
+                            Icon(Icons.Rounded.ContentCopy, contentDescription = null)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (reportCopied) {
+                                    if (isSpanish) "Copiado" else "Copied"
+                                } else {
+                                    if (isSpanish) "Copiar reporte" else "Copy report"
+                                },
+                                maxLines = 1
+                            )
+                        }
+                    }
+
                     Spacer(modifier = Modifier.height(14.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth().height(52.dp),
@@ -479,8 +746,126 @@ fun SettingsScreen(
                         }
                         Switch(
                             checked = state.hapticsEnabled,
-                            onCheckedChange = onHapticsToggle,
+                            onCheckedChange = { enabled ->
+                                axonSound?.play(if (enabled) SoundCue.TOGGLE_ON else SoundCue.TOGGLE_OFF)
+                                onHapticsToggle(enabled)
+                            },
                             modifier = Modifier.testTag("haptics_toggle_switch")
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = if (isSpanish) "Probar háptica" else "Test haptics",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { semanticHaptics.play(SemanticHapticType.HIT) },
+                            enabled = state.hapticsEnabled,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("test_haptic_hit_button"),
+                            contentPadding = PaddingValues(horizontal = 8.dp)
+                        ) {
+                            Text(if (isSpanish) "Acierto" else "Hit", maxLines = 1)
+                        }
+                        OutlinedButton(
+                            onClick = { semanticHaptics.play(SemanticHapticType.MISS_OR_ERROR) },
+                            enabled = state.hapticsEnabled,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("test_haptic_error_button"),
+                            contentPadding = PaddingValues(horizontal = 8.dp)
+                        ) {
+                            Text(if (isSpanish) "Error" else "Error", maxLines = 1)
+                        }
+                        OutlinedButton(
+                            onClick = { semanticHaptics.play(SemanticHapticType.LEVEL_UP) },
+                            enabled = state.hapticsEnabled,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("test_haptic_levelup_button"),
+                            contentPadding = PaddingValues(horizontal = 8.dp)
+                        ) {
+                            Text(if (isSpanish) "Nivel" else "Level", maxLines = 1)
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.weight(1f).padding(end = 8.dp)
+                        ) {
+                            Icon(Icons.Rounded.Visibility, contentDescription = null, tint = emerald)
+                            Column {
+                                Text(
+                                    text = if (isSpanish) "Pulso visual en bordes" else "OLED edge visual pulse",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onBackground
+                                )
+                                Text(
+                                    text = if (isSpanish) {
+                                        "Destello fino en el perímetro (~180 ms) al responder"
+                                    } else {
+                                        "Subtle perimeter flash (~180 ms) on trial feedback"
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Switch(
+                            checked = state.visualEdgePulseEnabled,
+                            onCheckedChange = { enabled ->
+                                axonSound?.play(if (enabled) SoundCue.TOGGLE_ON else SoundCue.TOGGLE_OFF)
+                                onVisualEdgePulseToggle(enabled)
+                            },
+                            modifier = Modifier.testTag("visual_edge_pulse_switch")
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.weight(1f).padding(end = 8.dp)
+                        ) {
+                            Icon(Icons.Rounded.PhonelinkSetup, contentDescription = null, tint = cyan)
+                            Column {
+                                Text(
+                                    text = if (isSpanish) "Modo una mano" else "One-handed mode",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onBackground
+                                )
+                                Text(
+                                    text = if (isSpanish) {
+                                        "Reubica los controles de juego en la zona inferior del pulgar"
+                                    } else {
+                                        "Shifts game controls into the lower thumb zone"
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Switch(
+                            checked = state.oneHandedModeEnabled,
+                            onCheckedChange = { enabled ->
+                                axonSound?.play(if (enabled) SoundCue.TOGGLE_ON else SoundCue.TOGGLE_OFF)
+                                onOneHandedModeToggle(enabled)
+                            },
+                            modifier = Modifier.testTag("one_handed_mode_switch")
                         )
                     }
                 }
@@ -519,7 +904,10 @@ fun SettingsScreen(
                         }
                         Switch(
                             checked = state.zeroDistractionEnabled,
-                            onCheckedChange = onZeroDistractionToggle,
+                            onCheckedChange = { enabled ->
+                                axonSound?.play(if (enabled) SoundCue.TOGGLE_ON else SoundCue.TOGGLE_OFF)
+                                onZeroDistractionToggle(enabled)
+                            },
                             modifier = Modifier.testTag("zero_distraction_switch")
                         )
                     }
@@ -679,7 +1067,10 @@ fun SettingsScreen(
                         }
                         Switch(
                             checked = state.ambientParticlesEnabled,
-                            onCheckedChange = onAmbientParticlesToggle,
+                            onCheckedChange = { enabled ->
+                                axonSound?.play(if (enabled) SoundCue.TOGGLE_ON else SoundCue.TOGGLE_OFF)
+                                onAmbientParticlesToggle(enabled)
+                            },
                             modifier = Modifier.testTag("ambient_particles_switch")
                         )
                     }
@@ -716,7 +1107,10 @@ fun SettingsScreen(
                         }
                         Switch(
                             checked = state.oledModeEnabled,
-                            onCheckedChange = onOledModeToggle,
+                            onCheckedChange = { enabled ->
+                                axonSound?.play(if (enabled) SoundCue.TOGGLE_ON else SoundCue.TOGGLE_OFF)
+                                onOledModeToggle(enabled)
+                            },
                             modifier = Modifier.testTag("oled_mode_switch")
                         )
                     }
@@ -753,7 +1147,10 @@ fun SettingsScreen(
                         }
                         Switch(
                             checked = state.prefer120HzEnabled,
-                            onCheckedChange = onPrefer120HzToggle,
+                            onCheckedChange = { enabled ->
+                                axonSound?.play(if (enabled) SoundCue.TOGGLE_ON else SoundCue.TOGGLE_OFF)
+                                onPrefer120HzToggle(enabled)
+                            },
                             modifier = Modifier.testTag("prefer_120hz_switch")
                         )
                     }
@@ -898,16 +1295,16 @@ fun SettingsScreen(
                         Icon(Icons.Rounded.OfflineBolt, contentDescription = null, tint = emerald)
                         Column {
                             Text(
-                                text = "AXON-LAB v0.19 • Offline-First",
+                                text = "AXON-LAB v0.20 • Offline-First",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.onBackground,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
                                 text = if (isSpanish) {
-                                    "6 protocolos + 15 Labs STEM · Expedientes Capstone · DataStore local."
+                                    "6 protocolos + 15 Labs STEM · SDT d'/c · Háptica semántica."
                                 } else {
-                                    "6 protocols + 15 STEM Labs · Capstone Dossiers · Local DataStore."
+                                    "6 protocols + 15 STEM Labs · SDT d'/c · Semantic haptics."
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant

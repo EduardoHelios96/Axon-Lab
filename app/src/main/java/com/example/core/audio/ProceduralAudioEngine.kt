@@ -23,8 +23,15 @@ class ProceduralAudioEngine {
     @Volatile
     var isEnabled: Boolean = true
 
+    @Volatile
+    private var bus: AxonSoundEngine? = null
+
     private val tracks = ConcurrentHashMap<Cue, AudioTrack>()
     private val lock = Any()
+
+    fun attachBus(engine: AxonSoundEngine) {
+        bus = engine
+    }
 
     enum class Cue(val frequenciesHz: DoubleArray, val durationMs: Int, val volume: Double) {
         // Distinct musical scale cues mapped 1:1 to Dual N-Back letters (C, H, K, L, Q, R, S, T)
@@ -62,6 +69,11 @@ class ProceduralAudioEngine {
 
     fun play(cue: Cue) {
         if (!isEnabled) return
+        val delegated = bus
+        if (delegated != null) {
+            delegated.play(mapToSoundCue(cue))
+            return
+        }
         synchronized(lock) {
             runCatching {
                 val track = tracks.getOrPut(cue) { buildStaticTrack(cue) ?: return }
@@ -73,6 +85,17 @@ class ProceduralAudioEngine {
                 track.play()
             }
         }
+    }
+
+    private fun mapToSoundCue(cue: Cue): SoundCue = when (cue) {
+        Cue.HIT, Cue.STEM_EXACT_MATCH -> SoundCue.HIT
+        Cue.MISS -> SoundCue.MISS
+        Cue.TICK, Cue.EXAM_TICK -> SoundCue.UI_TAP
+        Cue.FLASH -> SoundCue.STIMULUS
+        Cue.OPTIK_LOCK -> SoundCue.SNAP
+        Cue.LEVEL_UP -> SoundCue.LEVEL_UP
+        Cue.LETTER_0, Cue.LETTER_1, Cue.LETTER_2, Cue.LETTER_3,
+        Cue.LETTER_4, Cue.LETTER_5, Cue.LETTER_6, Cue.LETTER_7 -> SoundCue.STIMULUS
     }
 
     fun playLetterIndex(index: Int) {
@@ -89,6 +112,7 @@ class ProceduralAudioEngine {
     fun playExamTick() = play(Cue.EXAM_TICK)
 
     fun release() {
+        bus = null
         synchronized(lock) {
             tracks.values.forEach { track ->
                 runCatching {

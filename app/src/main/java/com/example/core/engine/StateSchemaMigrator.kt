@@ -1,5 +1,7 @@
 package com.example.core.engine
 
+import com.example.core.audio.AudioBackend
+
 /**
  * Pure Kotlin JVM offline state schema migrator (zero android.*, zero org.json.*).
  * Safely migrates legacy v0.1-v0.12 snapshots without losing history or streaks,
@@ -31,6 +33,8 @@ data class SanitizedState(
     val stemExamRecords: List<StemExamSessionRecord> = emptyList(),
     val calibrationRecords: List<CalibrationRecord> = emptyList(),
     val masteryStates: Map<String, MasteryState> = emptyMap(),
+    val audioBackendId: String = AudioBackend.SOUND_POOL.id,
+    val audioMasterVolume: Float = 0.85f,
     val hadCorruption: Boolean = false
 )
 
@@ -67,6 +71,15 @@ object StateSchemaMigrator {
     fun sanitizeReadoutScaleId(value: Any?): String {
         val id = (value as? String)?.trim()?.lowercase()
         return StemReadoutScale.entries.firstOrNull { it.id == id }?.id ?: StemReadoutScale.NORMAL.id
+    }
+
+    fun sanitizeAudioBackendId(value: Any?): String =
+        AudioBackend.fromId(value as? String).id
+
+    fun sanitizeAudioVolume(value: Any?): Float {
+        val raw = toDoubleOrNull(value) ?: 0.85
+        if (!raw.isFinite()) return 0.85f
+        return raw.toFloat().coerceIn(0f, 1f)
     }
 
     fun sanitizeDuration(value: Any?): Int {
@@ -124,6 +137,8 @@ object StateSchemaMigrator {
             stemExamRecords = stemExams,
             calibrationRecords = calibrations,
             masteryStates = mastery,
+            audioBackendId = sanitizeAudioBackendId(snapshotMap["audioBackend"]),
+            audioMasterVolume = sanitizeAudioVolume(snapshotMap["audioMasterVolume"]),
             hadCorruption = false
         )
     }
@@ -153,7 +168,11 @@ object StateSchemaMigrator {
                     correctTrials = (toIntOrNull(m["ct"]) ?: 0).coerceAtLeast(0),
                     context = sanitizeContext(m["ctx"]),
                     correctRtVarSec = toDoubleOrNull(m["vrt"])?.takeIf { it.isFinite() && it > 0.0 },
-                    postMortem = (m["pm"] as? String)?.trim().orEmpty()
+                    postMortem = (m["pm"] as? String)?.trim().orEmpty(),
+                    hits = toIntOrNull(m["h"])?.coerceAtLeast(0),
+                    misses = toIntOrNull(m["m"])?.coerceAtLeast(0),
+                    falseAlarms = toIntOrNull(m["fa"])?.coerceAtLeast(0),
+                    correctRejections = toIntOrNull(m["cr"])?.coerceAtLeast(0)
                 )
             )
         }

@@ -38,6 +38,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.core.audio.LocalAxonSound
+import com.example.core.audio.SoundCue
 import com.example.core.engine.LabRegistry
 import com.example.core.ui.LabSurfaceCard
 import com.example.core.ui.accentColor
@@ -55,7 +57,8 @@ fun FaqScienceScreen(
     isSpanish: Boolean,
     modifier: Modifier = Modifier
 ) {
-    var expandedId by remember { mutableStateOf<String?>(LabRegistry.ID_DUAL_N_BACK) }
+    val axonSound = LocalAxonSound.current
+    var expandedId by remember { mutableStateOf<String?>(LabRegistry.ID_SPATIAL_N_BACK) }
     val cyan = MaterialTheme.colorScheme.primary
     val emerald = MaterialTheme.colorScheme.secondary
     val amber = MaterialTheme.colorScheme.tertiary
@@ -71,9 +74,9 @@ fun FaqScienceScreen(
                     "How is my percentage calculated and why use EMA?"
                 },
                 body = if (isSpanish) {
-                    "Cada dominio normaliza tu rendimiento en una escala de 0% a 100% combinando precisión, nivel adaptativo y velocidad. Aplicamos una media móvil exponencial (EMA, α = 0.28) para evitar saltos bruscos. El Índice Global AXON pondera Dual N-Back (20%), Corsi-Span (20%), Flanker/Stroop (15%), Speed Scan (15%), Quant-Pulse (15%) y Task-Switch (15%), normalizando solo sobre dominios jugados si aún tienes menos de 6."
+                    "Cada dominio normaliza tu rendimiento en una escala de 0% a 100% combinando precisión, nivel adaptativo y velocidad. Aplicamos una media móvil exponencial (EMA, α = 0.28) para evitar saltos bruscos. El Índice Global AXON pondera N-Back Espacial (20%), Corsi-Span (20%), Flanker/Stroop (15%), Speed Scan (15%), Quant-Pulse (15%) y Task-Switch (15%), normalizando solo sobre dominios jugados si aún tienes menos de 6."
                 } else {
-                    "Each domain normalizes your performance on a 0–100% scale blending accuracy, adaptive level, and speed. We apply an exponential moving average (EMA, α = 0.28) to prevent volatile jumps. The Global AXON Index weights Dual N-Back (20%), Corsi-Span (20%), Flanker/Stroop (15%), Speed Scan (15%), Quant-Pulse (15%), and Task-Switch (15%), normalizing across played domains when fewer than 6 are completed."
+                    "Each domain normalizes your performance on a 0–100% scale blending accuracy, adaptive level, and speed. We apply an exponential moving average (EMA, α = 0.28) to prevent volatile jumps. The Global AXON Index weights Spatial N-Back (20%), Corsi-Span (20%), Flanker/Stroop (15%), Speed Scan (15%), Quant-Pulse (15%), and Task-Switch (15%), normalizing across played domains when fewer than 6 are completed."
                 },
                 accent = cyan
             ),
@@ -165,7 +168,10 @@ fun FaqScienceScreen(
                         .fillMaxWidth()
                         .clip(MaterialTheme.shapes.large)
                         .testTag("faq_module_${module.id}")
-                        .clickable { expandedId = if (isExpanded) null else module.id },
+                        .clickable {
+                            axonSound?.play(if (isExpanded) SoundCue.TOGGLE_OFF else SoundCue.TOGGLE_ON)
+                            expandedId = if (isExpanded) null else module.id
+                        },
                     shape = MaterialTheme.shapes.large,
                     color = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f),
                     border = BorderStroke(
@@ -247,7 +253,10 @@ fun FaqScienceScreen(
                         .fillMaxWidth()
                         .clip(MaterialTheme.shapes.large)
                         .testTag("faq_item_${faq.id}")
-                        .clickable { expandedId = if (isExpanded) null else faq.id },
+                        .clickable {
+                            axonSound?.play(if (isExpanded) SoundCue.TOGGLE_OFF else SoundCue.TOGGLE_ON)
+                            expandedId = if (isExpanded) null else faq.id
+                        },
                     shape = MaterialTheme.shapes.large,
                     color = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f),
                     border = BorderStroke(

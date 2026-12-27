@@ -39,8 +39,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -48,8 +46,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.core.audio.ProceduralAudioEngine
 import com.example.core.engine.ModuleDifficultyState
+import com.example.core.engine.SemanticHapticType
 import com.example.core.engine.SessionResult
+import com.example.core.ui.EdgePulseKind
 import com.example.core.ui.MetricPill
+import com.example.core.ui.rememberSemanticHaptics
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
@@ -63,9 +64,11 @@ fun FlankerStroopGameScreen(
     onRemainingSecChanged: (Int) -> Unit,
     onSessionFinished: (SessionResult) -> Unit,
     modifier: Modifier = Modifier,
-    hapticsEnabled: Boolean = true
+    hapticsEnabled: Boolean = true,
+    oneHandedMode: Boolean = false,
+    onEdgePulse: (EdgePulseKind) -> Unit = {}
 ) {
-    val haptic = LocalHapticFeedback.current
+    val semanticHaptics = rememberSemanticHaptics(hapticsEnabled)
     var mode by remember {
         mutableStateOf(if (difficulty.level >= 3) FlankerMode.MIXED else FlankerMode.FLANKER)
     }
@@ -138,11 +141,13 @@ fun FlankerStroopGameScreen(
             correctTrials++
             if (trial.isCongruent) congruentRts.add(rtMs) else incongruentRts.add(rtMs)
             audioEngine.playHit()
-            if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            semanticHaptics.play(SemanticHapticType.HIT)
+            onEdgePulse(EdgePulseKind.HIT)
             flashState = true
         } else {
             audioEngine.playMiss()
-            if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            semanticHaptics.play(SemanticHapticType.MISS_OR_ERROR)
+            onEdgePulse(EdgePulseKind.ERROR)
             flashState = false
         }
         advanceTrial()
@@ -349,7 +354,7 @@ fun FlankerStroopGameScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 520.dp)
-                .padding(bottom = 12.dp)
+                .padding(bottom = if (oneHandedMode) 26.dp else 12.dp)
         ) {
             when (val current = trial) {
                 is ConflictTrial.Flanker -> {
@@ -361,7 +366,7 @@ fun FlankerStroopGameScreen(
                             onClick = { submitAnswer(current.targetDirection == ArrowDirection.LEFT) },
                             modifier = Modifier
                                 .weight(1f)
-                                .height(72.dp)
+                                .height(if (oneHandedMode) 76.dp else 72.dp)
                                 .testTag("flanker_left_button"),
                             shape = RoundedCornerShape(18.dp),
                             colors = ButtonDefaults.buttonColors(
@@ -378,7 +383,7 @@ fun FlankerStroopGameScreen(
                             onClick = { submitAnswer(current.targetDirection == ArrowDirection.RIGHT) },
                             modifier = Modifier
                                 .weight(1f)
-                                .height(72.dp)
+                                .height(if (oneHandedMode) 76.dp else 72.dp)
                                 .testTag("flanker_right_button"),
                             shape = RoundedCornerShape(18.dp),
                             colors = ButtonDefaults.buttonColors(
@@ -402,7 +407,7 @@ fun FlankerStroopGameScreen(
                                     onClick = { submitAnswer(colorOption == current.inkColor) },
                                     modifier = Modifier
                                         .weight(1f)
-                                        .height(60.dp)
+                                        .height(if (oneHandedMode) 68.dp else 60.dp)
                                         .testTag("stroop_${colorOption.name.lowercase()}_button"),
                                     shape = RoundedCornerShape(16.dp),
                                     colors = ButtonDefaults.buttonColors(
@@ -426,7 +431,7 @@ fun FlankerStroopGameScreen(
                                     onClick = { submitAnswer(colorOption == current.inkColor) },
                                     modifier = Modifier
                                         .weight(1f)
-                                        .height(60.dp)
+                                        .height(if (oneHandedMode) 68.dp else 60.dp)
                                         .testTag("stroop_${colorOption.name.lowercase()}_button"),
                                     shape = RoundedCornerShape(16.dp),
                                     colors = ButtonDefaults.buttonColors(

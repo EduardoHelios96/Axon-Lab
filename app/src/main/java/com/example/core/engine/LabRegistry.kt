@@ -7,6 +7,7 @@ package com.example.core.engine
 object LabRegistry {
 
     const val ID_DUAL_N_BACK = "dual_n_back"
+    const val ID_SPATIAL_N_BACK = ID_DUAL_N_BACK
     const val ID_FLANKER_STROOP = "flanker_stroop"
     const val ID_SPEED_SCAN = "speed_scan"
     const val ID_QUANT_PULSE = "quant_pulse"
@@ -14,7 +15,7 @@ object LabRegistry {
     const val ID_CORSI_SPAN = "corsi_span"
 
     val modules: List<CognitiveGameModule> = listOf(
-        DualNBackModuleSpec,
+        SpatialNBackModuleSpec,
         FlankerStroopModuleSpec,
         SpeedScanModuleSpec,
         QuantPulseModuleSpec,
@@ -25,46 +26,46 @@ object LabRegistry {
     fun findById(id: String): CognitiveGameModule? = modules.firstOrNull { it.id == id }
 }
 
-private object DualNBackModuleSpec : CognitiveGameModule {
-    override val id = LabRegistry.ID_DUAL_N_BACK
+private object SpatialNBackModuleSpec : CognitiveGameModule {
+    override val id = LabRegistry.ID_SPATIAL_N_BACK
     override val domain = CognitiveDomain.WORKING_MEMORY
-    override val name = BilingualText("Dual N-Back", "Dual N-Back")
+    override val name = BilingualText("N-Back Espacial", "Spatial N-Back")
     override val subtitle = BilingualText(
-        "Posición 3×3 + letra/tono (Espacial/Audio/Dual)",
-        "3×3 position + letter/tone (Spatial/Audio/Dual)"
+        "Matriz 3×3 con actualización ejecutiva continua (N atrás)",
+        "3×3 matrix continuous executive updating (N-back)"
     )
-    override val protocolTag = "WM-NBACK"
+    override val protocolTag = "WM-SNBACK"
     override val cognitiveFunction = BilingualText(
-        "Actualización de la memoria de trabajo y atención ejecutiva dual.",
-        "Working memory updating and dual-channel executive attention."
+        "Actualización ejecutiva continua de posiciones en memoria de trabajo, mantenimiento activo y resolución de interferencia (distractores N±1), distinta del almacenamiento serial pasivo (Corsi-Span).",
+        "Continuous executive updating of spatial locations in working memory, active maintenance, and interference resolution (N±1 lures), distinct from passive serial storage (Corsi-Span)."
     )
     override val neuralSubstrate = BilingualText(
-        "Corteza prefrontal dorsolateral (dlPFC) y red frontoparietal bilateral.",
-        "Dorsolateral prefrontal cortex (dlPFC) and bilateral frontoparietal network."
+        "Corteza prefrontal dorsolateral bilateral (dlPFC, BA 9/46) y red frontoparietal de control ejecutivo (Owen et al., 2005; Wager & Smith, 2003).",
+        "Bilateral dorsolateral prefrontal cortex (dlPFC, BA 9/46) and frontoparietal executive control network (Owen et al., 2005; Wager & Smith, 2003)."
     )
     override val evidenceLevel = BilingualText(
-        "Sólida en transferencia cercana (capacidad N-back y tareas afines). Transferencia lejana a CI general sigue en debate.",
-        "Strong for near transfer (N-back capacity and closely related tasks). Far transfer to general IQ remains debated."
+        "Sólida en mejora de actualización ejecutiva visoespacial y control de interferencia (transferencia cercana). La transferencia lejana a inteligencia fluida general (Jaeggi et al., 2008) sigue en debate empírico.",
+        "Strong for near transfer in visuospatial executive updating and interference control. Far transfer to general fluid intelligence (Jaeggi et al., 2008) remains under empirical debate."
     )
-    override val recommendedDurationSec = 75
+    override val recommendedDurationSec = 60
     override val defaultDifficulty = ModuleDifficultyState(
         moduleId = id,
         level = 2,
         nBack = 2,
-        stimIntervalMs = 2500
+        stimIntervalMs = 2400
     )
     override val tutorialSteps = listOf(
         BilingualText(
-            "Elige Spatial, Audio o Dual para ajustar tu curva de aprendizaje.",
-            "Choose Spatial, Audio, or Dual to ramp your learning curve."
+            "Observa la celda iluminada en la matriz 3×3 (100% visual, sin audio).",
+            "Watch the illuminated cell on the 3×3 matrix (100% visual, zero audio)."
         ),
         BilingualText(
-            "Pulsa POSICIÓN y/o AUDIO si coincide con el estímulo de hace N pasos.",
-            "Tap POSITION and/or AUDIO if it matches the stimulus from N steps ago."
+            "Pulsa COINCIDE solo si coincide exactamente con la posición de hace N pasos.",
+            "Tap MATCH only if it matches the exact cell from N steps back."
         ),
         BilingualText(
-            "≥80% sube N; <50% baja N automáticamente.",
-            "≥80% raises N; <50% lowers N automatically."
+            "Ignora distractores N±1 y falsas alarmas: ≥80% sube N; <50% baja N.",
+            "Resist N±1 lures and false alarms: ≥80% raises N; <50% lowers N."
         )
     )
 

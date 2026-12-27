@@ -67,7 +67,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.core.audio.LocalAxonSound
 import com.example.core.audio.ProceduralAudioEngine
+import com.example.core.audio.SoundCue
 import com.example.core.engine.CalibrationRecord
 import com.example.core.engine.CapstoneCaseEngine
 import com.example.core.engine.CapstoneCaseRecord
@@ -142,6 +144,7 @@ fun StemLabsScreen(
     capstoneRecords: List<CapstoneCaseRecord> = emptyList(),
     onCapstoneCompleted: (CapstoneCaseRecord) -> Unit = {}
 ) {
+    val axonSound = LocalAxonSound.current
     var activeLabId by remember { mutableStateOf<String?>(null) }
     var showCrossGraph by remember { mutableStateOf(false) }
     var showCapstone by remember { mutableStateOf(false) }
@@ -553,7 +556,10 @@ fun StemLabsScreen(
                 LabSurfaceCard(
                     borderColor = cyan.copy(alpha = 0.55f),
                     backgroundColor = cyan.copy(alpha = 0.10f),
-                    onClick = { showCrossGraph = true },
+                    onClick = {
+                        axonSound?.play(SoundCue.UI_TAP)
+                        showCrossGraph = true
+                    },
                     modifier = Modifier.testTag("open_cross_graph_button")
                 ) {
                     Row(
@@ -607,7 +613,10 @@ fun StemLabsScreen(
                 LabSurfaceCard(
                     borderColor = emerald.copy(alpha = 0.50f),
                     backgroundColor = emerald.copy(alpha = 0.08f),
-                    onClick = { showCapstone = true },
+                    onClick = {
+                        axonSound?.play(SoundCue.UI_TAP)
+                        showCapstone = true
+                    },
                     modifier = Modifier.testTag("open_capstone_dossiers_button")
                 ) {
                     Row(
@@ -679,7 +688,10 @@ fun StemLabsScreen(
                                 }
                                 FilterChip(
                                     selected = selectedCategory == cat,
-                                    onClick = { selectedCategory = cat },
+                                    onClick = {
+                                        axonSound?.play(SoundCue.UI_TAP)
+                                        selectedCategory = cat
+                                    },
                                     label = { Text(chipLabel, maxLines = 1, softWrap = false) },
                                     modifier = Modifier
                                         .heightIn(min = 48.dp)
@@ -708,7 +720,11 @@ fun StemLabsScreen(
                     ) {
                         FilterChip(
                             selected = hideRetired,
-                            onClick = { hideRetired = !hideRetired },
+                            onClick = {
+                                val next = !hideRetired
+                                axonSound?.play(if (next) SoundCue.TOGGLE_ON else SoundCue.TOGGLE_OFF)
+                                hideRetired = next
+                            },
                             leadingIcon = {
                                 Icon(
                                     imageVector = if (hideRetired) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
@@ -730,6 +746,7 @@ fun StemLabsScreen(
                         FilterChip(
                             selected = sortMode == LabSortMode.ALPHA,
                             onClick = {
+                                axonSound?.play(SoundCue.UI_TAP)
                                 sortMode = if (sortMode == LabSortMode.PRIORITY) LabSortMode.ALPHA else LabSortMode.PRIORITY
                             },
                             leadingIcon = {
@@ -850,7 +867,10 @@ fun StemLabsScreen(
                 }
                 LabSurfaceCard(
                     borderColor = accent.copy(alpha = if (isInteractive) 0.55f else 0.30f),
-                    onClick = if (isInteractive) ({ activeLabId = lab.id }) else null,
+                    onClick = if (isInteractive) ({
+                        axonSound?.play(SoundCue.UI_TAP)
+                        activeLabId = lab.id
+                    }) else null,
                     modifier = Modifier.testTag("stem_lab_card_${lab.id}")
                 ) {
                     Row(
@@ -926,7 +946,10 @@ fun StemLabsScreen(
                                         progressPercent = progress.accuracyPercent,
                                         isSpanish = isSpanish,
                                         accent = accent,
-                                        onClick = { activeParadoxLab = labEnum },
+                                        onClick = {
+                                            axonSound?.play(SoundCue.UI_TAP)
+                                            activeParadoxLab = labEnum
+                                        },
                                         modifier = Modifier.testTag("paradox_chip_${labEnum.name.lowercase()}")
                                     )
                                 }

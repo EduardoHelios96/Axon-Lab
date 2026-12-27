@@ -59,6 +59,9 @@ import com.example.core.engine.EffectResult
 import com.example.core.engine.EzDiffusionEngine
 import com.example.core.engine.EzDiffusionResult
 import com.example.core.engine.EzDiffusionSessionSummary
+import com.example.core.engine.SdtBias
+import com.example.core.engine.SdtEngine
+import com.example.core.engine.SdtResult
 import com.example.core.engine.SelfExpEngine
 import com.example.core.engine.SelfExpReport
 import com.example.core.engine.SessionResult
@@ -113,6 +116,16 @@ fun SessionVaultScreen(
     }
     val ezSummaries = remember(sessions) {
         EzDiffusionEngine.summarizeLatestSessions(sessions)
+    }
+    val sdtBySessionKey = remember(sessions, isSpanish) {
+        val map = HashMap<String, SdtResult>()
+        sessions.forEach { s ->
+            val sdt = SdtEngine.fromSession(s, isSpanish)
+            if (sdt != null && sdt.isValid) {
+                map["${s.moduleId}_${s.timestampMs}"] = sdt
+            }
+        }
+        map
     }
 
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -316,6 +329,44 @@ fun SessionVaultScreen(
                                     style = MaterialTheme.typography.labelMedium.copy(fontFamily = JetBrainsMonoFontFamily),
                                     color = if (entry.isBlindSpot) coral else amber
                                 )
+                            }
+                        }
+
+                        if (entry.kind != VaultEntryKind.STEM) {
+                            val sdt = sdtBySessionKey["${entry.moduleId}_${entry.timestampMs}"]
+                            if (sdt != null) {
+                                val biasColor = when (sdt.bias) {
+                                    SdtBias.LIBERAL -> coral
+                                    SdtBias.CONSERVATIVE -> amber
+                                    SdtBias.NEUTRAL -> emerald
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = String.format(Locale.US, "d'=%.2f · c=%+.2f", sdt.dPrime, sdt.criterion),
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontFamily = JetBrainsMonoFontFamily,
+                                            fontFeatureSettings = "tnum"
+                                        ),
+                                        color = cyan,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Surface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = biasColor.copy(alpha = 0.16f),
+                                        border = BorderStroke(1.dp, biasColor.copy(alpha = 0.45f))
+                                    ) {
+                                        Text(
+                                            text = sdt.localizedBias(isSpanish),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = biasColor,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
                             }
                         }
 
