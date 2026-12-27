@@ -67,6 +67,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.core.ui.FrameMetricsOverlayPill
 import com.example.core.ui.LocalFormulaDrillRecorder
 import com.example.core.ui.NeuroBackground
 import com.example.core.widget.AxonPulseWidgetProvider
@@ -417,7 +418,9 @@ class MainActivity : ComponentActivity() {
                                     sessions = state.sessions,
                                     calibrationRecords = state.calibrationRecords,
                                     onReplayStemSeed = { lab, seed -> vm.replayStemSeed(lab, seed) },
-                                    onBack = { vm.closeVault() }
+                                    onBack = { vm.closeVault() },
+                                    onSaveSessionNote = { modId, ts, note -> vm.updateSessionPostMortem(modId, ts, note) },
+                                    onSaveCalibrationNote = { recId, note -> vm.updateCalibrationPostMortem(recId, note) }
                                 )
                             } else {
                                 Crossfade(targetState = tab, label = "main_tab") { currentTab ->
@@ -451,7 +454,9 @@ class MainActivity : ComponentActivity() {
                                             onRouletteExamFinished = { vm.advanceRouletteFromStemExam() },
                                             preSessionCheckEnabled = state.preSessionCheckEnabled,
                                             onSessionContextSelected = { vm.setPendingContext(it) },
-                                            activeReplaySeed = activeReplaySeed
+                                            activeReplaySeed = activeReplaySeed,
+                                            capstoneRecords = state.capstoneRecords,
+                                            onCapstoneCompleted = { vm.recordCapstoneCase(it) }
                                         )
                                         AppTab.FAQ -> FaqScienceScreen(isSpanish = isSpanish)
                                         AppTab.SETTINGS -> SettingsScreen(
@@ -481,10 +486,19 @@ class MainActivity : ComponentActivity() {
                                             onOpenVault = { vm.openVault() },
                                             importPreview = importPreview,
                                             onConfirmImportBackup = { merge -> vm.confirmImportBackup(merge) },
-                                            onDismissImportPreview = { vm.dismissImportPreview() }
+                                            onDismissImportPreview = { vm.dismissImportPreview() },
+                                            onExportAnkiTsv = { vm.exportAnkiTsvToUri(it) },
+                                            onFrameMetricsDebugToggle = { vm.setFrameMetricsDebugEnabled(it) }
                                         )
                                     }
                                 }
+                            }
+                            if (state.frameMetricsDebugEnabled) {
+                                FrameMetricsOverlayPill(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(top = 6.dp, end = 10.dp)
+                                )
                             }
                         }
                     }

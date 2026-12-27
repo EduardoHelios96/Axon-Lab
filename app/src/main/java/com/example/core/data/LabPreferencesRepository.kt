@@ -14,6 +14,8 @@ import com.example.core.engine.BackupStatus
 import com.example.core.engine.BackupVerification
 import com.example.core.engine.CalibrationEngine
 import com.example.core.engine.CalibrationRecord
+import com.example.core.engine.CapstoneCaseEngine
+import com.example.core.engine.CapstoneCaseRecord
 import com.example.core.engine.CognitiveDomain
 import com.example.core.engine.LabRegistry
 import com.example.core.engine.MasteryScheduler
@@ -80,6 +82,8 @@ class LabPreferencesRepository(private val context: Context) {
         val STEM_EXAM_RECORDS_JSON = stringPreferencesKey("stem_exam_records_json")
         val CALIBRATION_RECORDS_JSON = stringPreferencesKey("calibration_records_json")
         val MASTERY_STATES_JSON = stringPreferencesKey("mastery_states_json")
+        val CAPSTONE_RECORDS_JSON = stringPreferencesKey("capstone_records_json")
+        val FRAME_METRICS_DEBUG_ENABLED = booleanPreferencesKey("frame_metrics_debug_enabled")
     }
 
     private val maxStoredSessions = 360
@@ -121,6 +125,8 @@ class LabPreferencesRepository(private val context: Context) {
             val stemExams = decodeStemExams(prefs[Keys.STEM_EXAM_RECORDS_JSON])
             val calibrationRecords = decodeCalibrationRecords(prefs[Keys.CALIBRATION_RECORDS_JSON])
             val masteryStates = decodeMasteryStates(prefs[Keys.MASTERY_STATES_JSON])
+            val capstoneRecords = decodeCapstoneRecords(prefs[Keys.CAPSTONE_RECORDS_JSON])
+            val frameMetricsDebugEnabled = prefs[Keys.FRAME_METRICS_DEBUG_ENABLED] ?: false
 
             UserLabState(
                 language = language,
@@ -146,6 +152,8 @@ class LabPreferencesRepository(private val context: Context) {
                 stemExamRecords = stemExams,
                 calibrationRecords = calibrationRecords,
                 masteryStates = masteryStates,
+                capstoneRecords = capstoneRecords,
+                frameMetricsDebugEnabled = frameMetricsDebugEnabled,
                 showTutorialByDefault = showTutorial
             )
         }
@@ -203,6 +211,40 @@ class LabPreferencesRepository(private val context: Context) {
             val currentMastery = decodeMasteryStates(prefs[Keys.MASTERY_STATES_JSON])
             val updatedMastery = MasteryScheduler.applyRecord(currentMastery, record)
             prefs[Keys.MASTERY_STATES_JSON] = encodeMasteryStates(updatedMastery)
+        }
+    }
+
+    suspend fun setFrameMetricsDebugEnabled(enabled: Boolean) {
+        context.axonLabDataStore.edit { it[Keys.FRAME_METRICS_DEBUG_ENABLED] = enabled }
+    }
+
+    suspend fun recordCapstoneCase(record: CapstoneCaseRecord) {
+        context.axonLabDataStore.edit { prefs ->
+            val current = decodeCapstoneRecords(prefs[Keys.CAPSTONE_RECORDS_JSON])
+            val updated = CapstoneCaseEngine.appendRecord(current, record, CapstoneCaseEngine.MAX_RECORDS)
+            prefs[Keys.CAPSTONE_RECORDS_JSON] = encodeCapstoneRecords(updated)
+        }
+    }
+
+    suspend fun updateSessionPostMortem(moduleId: String, timestampMs: Long, note: String) {
+        val clean = note.replace('\r', ' ').replace('\n', ' ').replace('\t', ' ').trim().take(240)
+        context.axonLabDataStore.edit { prefs ->
+            val current = decodeSessions(prefs[Keys.SESSIONS_JSON])
+            val updated = current.map { s ->
+                if (s.moduleId == moduleId && s.timestampMs == timestampMs) s.copy(postMortem = clean) else s
+            }
+            prefs[Keys.SESSIONS_JSON] = encodeSessions(updated)
+        }
+    }
+
+    suspend fun updateCalibrationPostMortem(recordId: String, note: String) {
+        val clean = note.replace('\r', ' ').replace('\n', ' ').replace('\t', ' ').trim().take(240)
+        context.axonLabDataStore.edit { prefs ->
+            val current = decodeCalibrationRecords(prefs[Keys.CALIBRATION_RECORDS_JSON])
+            val updated = current.map { c ->
+                if (c.id == recordId) c.copy(postMortem = clean) else c
+            }
+            prefs[Keys.CALIBRATION_RECORDS_JSON] = encodeCalibrationRecords(updated)
         }
     }
 
@@ -489,6 +531,7 @@ class LabPreferencesRepository(private val context: Context) {
             prefs.remove(Keys.STEM_EXAM_RECORDS_JSON)
             prefs.remove(Keys.CALIBRATION_RECORDS_JSON)
             prefs.remove(Keys.MASTERY_STATES_JSON)
+            prefs.remove(Keys.CAPSTONE_RECORDS_JSON)
             prefs.remove(Keys.STREAK_DAYS)
             prefs.remove(Keys.LAST_ACTIVE_DAY)
         }
@@ -513,6 +556,10 @@ class LabPreferencesRepository(private val context: Context) {
                 put("tc", s.trialsCompleted)
                 put("ct", s.correctTrials)
                 encodeContext(s.context)?.let { put("ctx", it) }
+                if (s.correctRtVarSec != null && s.correctRtVarSec.isFinite() && s.correctRtVarSec > 0.0) {
+                    put("vrt", s.correctRtVarSec)
+                }
+                if (s.postMortem.isNotBlank()) put("pm", s.postMortem.trim())
             }
             arr.put(obj)
         }
@@ -542,7 +589,11 @@ class LabPreferencesRepository(private val context: Context) {
                         endLevel = obj.optInt("el", 1).coerceAtLeast(1),
                         trialsCompleted = obj.optInt("tc", 0).coerceAtLeast(0),
                         correctTrials = obj.optInt("ct", 0).coerceAtLeast(0),
-                        context = decodeContext(obj.optJSONObject("ctx"))
+                        context = decodeContext(obj.optJSONObject("ctx")),
+                        correctRtVarSec = if (obj.has("vrt") && !obj.isNull("vrt")) {
+                            obj.optDouble("vrt").takeIf { it.isFinite() && it > 0.0 }
+                        } else null,
+                        postMortem = obj.optString("pm", "").trim()
                     )
                 )
             }
@@ -665,6 +716,7 @@ class LabPreferencesRepository(private val context: Context) {
                     put("ts", rec.timestampMs)
                     encodeContext(rec.context)?.let { put("ctx", it) }
                     if (rec.replaySeed != null) put("seed", rec.replaySeed)
+                    if (rec.postMortem.isNotBlank()) put("pm", rec.postMortem.trim())
                 }
             )
         }
@@ -691,7 +743,8 @@ class LabPreferencesRepository(private val context: Context) {
                         correct = obj.optBoolean("ok", false),
                         timestampMs = obj.optLong("ts", 0L),
                         context = decodeContext(obj.optJSONObject("ctx")),
-                        replaySeed = if (obj.has("seed") && !obj.isNull("seed")) obj.optLong("seed") else null
+                        replaySeed = if (obj.has("seed") && !obj.isNull("seed")) obj.optLong("seed") else null,
+                        postMortem = obj.optString("pm", "").trim()
                     )
                 )
             }
@@ -765,6 +818,57 @@ class LabPreferencesRepository(private val context: Context) {
             }
             result
         }.getOrDefault(emptyMap())
+    }
+
+    private fun encodeCapstoneRecords(list: List<CapstoneCaseRecord>): String {
+        val arr = JSONArray()
+        for (rec in list.takeLast(CapstoneCaseEngine.MAX_RECORDS)) {
+            val flags = JSONArray()
+            rec.stepCorrectFlags.forEach { flags.put(it) }
+            arr.put(
+                JSONObject().apply {
+                    put("id", rec.dossierId)
+                    put("ts", rec.completedAtMs)
+                    put("st", rec.stepsTotal)
+                    put("sc", rec.stepsCorrect)
+                    put("ms", rec.totalElapsedMs)
+                    put("fl", flags)
+                }
+            )
+        }
+        return arr.toString()
+    }
+
+    private fun decodeCapstoneRecords(json: String?): List<CapstoneCaseRecord> {
+        if (json.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(json)
+            val result = ArrayList<CapstoneCaseRecord>(arr.length())
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val id = obj.optString("id").trim()
+                val st = obj.optInt("st", 0)
+                if (id.isEmpty() || st <= 0) continue
+                val flagsArr = obj.optJSONArray("fl")
+                val flags = ArrayList<Boolean>(flagsArr?.length() ?: 0)
+                if (flagsArr != null) {
+                    for (j in 0 until flagsArr.length()) {
+                        flags.add(flagsArr.optBoolean(j, false))
+                    }
+                }
+                result.add(
+                    CapstoneCaseRecord(
+                        dossierId = id,
+                        completedAtMs = obj.optLong("ts", 0L).coerceAtLeast(0L),
+                        stepsTotal = st,
+                        stepsCorrect = obj.optInt("sc", 0).coerceIn(0, st),
+                        totalElapsedMs = obj.optLong("ms", 0L).coerceAtLeast(0L),
+                        stepCorrectFlags = flags
+                    )
+                )
+            }
+            if (result.size > CapstoneCaseEngine.MAX_RECORDS) result.takeLast(CapstoneCaseEngine.MAX_RECORDS) else result
+        }.getOrDefault(emptyList())
     }
 
     private companion object {

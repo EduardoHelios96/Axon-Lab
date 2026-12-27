@@ -30,7 +30,7 @@ private object DualNBackModuleSpec : CognitiveGameModule {
     override val domain = CognitiveDomain.WORKING_MEMORY
     override val name = BilingualText("Dual N-Back", "Dual N-Back")
     override val subtitle = BilingualText(
-        "Posición 3×3 + letra/tono (Spatial/Audio/Dual)",
+        "Posición 3×3 + letra/tono (Espacial/Audio/Dual)",
         "3×3 position + letter/tone (Spatial/Audio/Dual)"
     )
     override val protocolTag = "WM-NBACK"

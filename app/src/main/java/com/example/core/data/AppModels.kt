@@ -2,6 +2,7 @@ package com.example.core.data
 
 import androidx.compose.runtime.Immutable
 import com.example.core.engine.CalibrationRecord
+import com.example.core.engine.CapstoneCaseRecord
 import com.example.core.engine.CognitiveDomain
 import com.example.core.engine.CognitiveProfileSnapshot
 import com.example.core.engine.CognitiveScoringEngine
@@ -49,6 +50,8 @@ data class UserLabState(
     val stemExamRecords: List<StemExamSessionRecord> = emptyList(),
     val calibrationRecords: List<CalibrationRecord> = emptyList(),
     val masteryStates: Map<String, MasteryState> = emptyMap(),
+    val capstoneRecords: List<CapstoneCaseRecord> = emptyList(),
+    val frameMetricsDebugEnabled: Boolean = false,
     val showTutorialByDefault: Boolean = true
 ) {
     fun difficultyFor(moduleId: String): ModuleDifficultyState {

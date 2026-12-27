@@ -104,6 +104,20 @@ fun FaqScienceScreen(
                     "Consistency beats occasional marathons: 5 to 15 focused minutes per day (60–90 s per module) keeps you near the optimal challenge threshold (~80% accuracy) without excessive mental fatigue. Restorative sleep and regular aerobic exercise remain the strongest evidence-backed pillars for long-term brain health."
                 },
                 accent = emerald
+            ),
+            FaqCardItem(
+                id = "ezdiffusion",
+                title = if (isSpanish) {
+                    "¿Qué mide EZ-Diffusion (v, a, Tₑᵣ) en la Bóveda?"
+                } else {
+                    "What does EZ-Diffusion (v, a, Tₑᵣ) measure in the Vault?"
+                },
+                body = if (isSpanish) {
+                    "El modelo EZ-Diffusion (Wagenmakers et al., 2007) descompone precisión y latencia de respuestas binarias 2AFC (Flanker/Stroop, Task-Switch, Speed Scan) en tres parámetros: velocidad de deriva v (eficiencia de evidencia), separación de umbrales a (cautela velocidad-precisión) y tiempo no-decisional Tₑᵣ (codificación sensorial + respuesta motora en ms). Exige n≥10 ensayos válidos y aplica corrección de borde 1/(2N) en 0% y 100%."
+                } else {
+                    "The EZ-Diffusion model (Wagenmakers et al., 2007) decomposes binary 2AFC accuracy and correct-trial RT moments (Flanker/Stroop, Task-Switch, Speed Scan) into drift rate v (evidence efficiency), boundary separation a (speed-accuracy caution), and non-decision time Tₑᵣ (encoding + motor execution in ms). It requires n≥10 trials and applies 1/(2N) edge correction at 0% and 100%."
+                },
+                accent = amber
             )
         )
     }

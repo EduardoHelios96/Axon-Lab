@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -28,6 +30,7 @@ import androidx.compose.material.icons.rounded.Biotech
 import androidx.compose.material.icons.rounded.Casino
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.FactCheck
+import androidx.compose.material.icons.rounded.FolderSpecial
 import androidx.compose.material.icons.rounded.Gavel
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.GridOn
@@ -38,6 +41,7 @@ import androidx.compose.material.icons.rounded.Percent
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.SortByAlpha
 import androidx.compose.material.icons.rounded.Straighten
+import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.Timeline
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -58,13 +62,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.core.audio.ProceduralAudioEngine
 import com.example.core.engine.CalibrationRecord
+import com.example.core.engine.CapstoneCaseEngine
+import com.example.core.engine.CapstoneCaseRecord
 import com.example.core.engine.ChaosMutator
+import com.example.core.engine.IsomorphismGraph
 import com.example.core.engine.LabCategory
 import com.example.core.engine.LabSortMode
 import com.example.core.engine.LabStatus
@@ -78,6 +86,7 @@ import com.example.core.engine.StemLabId
 import com.example.core.engine.StemLabRegistry
 import com.example.core.engine.StemProgressEngine
 import com.example.core.engine.StemReadoutScale
+import com.example.core.ui.CapstoneCaseScreen
 import com.example.core.ui.ContextStrip
 import com.example.core.ui.CrossPrinciplesScreen
 import com.example.core.ui.LabSurfaceCard
@@ -99,7 +108,10 @@ import com.example.labs.shannon.ShannonLabScreen
 import com.example.labs.signals.SignalsLabScreen
 import com.example.labs.stoich.StoichLabScreen
 import com.example.labs.truss.TrussLabScreen
+import com.example.ui.theme.LabBgDeep
 import com.example.ui.theme.LabViolet
+import com.example.ui.theme.LocalOledMode
+import com.example.ui.theme.OledBgPure
 import kotlin.math.roundToInt
 
 /**
@@ -126,10 +138,13 @@ fun StemLabsScreen(
     onRouletteExamFinished: () -> Unit = {},
     preSessionCheckEnabled: Boolean = false,
     onSessionContextSelected: (SessionContext?) -> Unit = {},
-    activeReplaySeed: Long? = null
+    activeReplaySeed: Long? = null,
+    capstoneRecords: List<CapstoneCaseRecord> = emptyList(),
+    onCapstoneCompleted: (CapstoneCaseRecord) -> Unit = {}
 ) {
     var activeLabId by remember { mutableStateOf<String?>(null) }
     var showCrossGraph by remember { mutableStateOf(false) }
+    var showCapstone by remember { mutableStateOf(false) }
     var activeParadoxLab by remember { mutableStateOf<StemLabId?>(null) }
     var selectedCategory by remember { mutableStateOf(LabCategory.ALL) }
     var hideRetired by remember { mutableStateOf(false) }
@@ -453,6 +468,17 @@ fun StemLabsScreen(
         return
     }
 
+    if (showCapstone) {
+        CapstoneCaseScreen(
+            isSpanish = isSpanish,
+            records = capstoneRecords,
+            onCaseCompleted = onCapstoneCompleted,
+            onBack = { showCapstone = false },
+            modifier = modifier
+        )
+        return
+    }
+
     val interactiveIds = remember {
         setOf(
             StemLabId.BOOLE.registryId,
@@ -552,11 +578,12 @@ fun StemLabsScreen(
                                 color = cyan,
                                 fontWeight = FontWeight.Bold
                             )
+                            val edgeCount = IsomorphismGraph.edges.size
                             Text(
                                 text = if (isSpanish) {
-                                    "8 analogías estructurales formales (desbloqueo ≥70%)"
+                                    "$edgeCount analogías estructurales formales (desbloqueo ≥70%)"
                                 } else {
-                                    "8 formal structural analogies (unlocks at ≥70%)"
+                                    "$edgeCount formal structural analogies (unlocks at ≥70%)"
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -572,35 +599,111 @@ fun StemLabsScreen(
             }
 
             item {
+                val emerald = MaterialTheme.colorScheme.secondary
+                val completedCount = remember(capstoneRecords) {
+                    CapstoneCaseEngine.summarizeAll(capstoneRecords).values.count { it.completed }
+                }
+                val totalDossiers = CapstoneCaseEngine.dossiers.size
+                LabSurfaceCard(
+                    borderColor = emerald.copy(alpha = 0.50f),
+                    backgroundColor = emerald.copy(alpha = 0.08f),
+                    onClick = { showCapstone = true },
+                    modifier = Modifier.testTag("open_capstone_dossiers_button")
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Surface(
+                            modifier = Modifier.size(48.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            color = emerald.copy(alpha = 0.18f),
+                            border = BorderStroke(1.dp, emerald.copy(alpha = 0.45f))
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(Icons.Rounded.FolderSpecial, contentDescription = null, tint = emerald)
+                            }
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (isSpanish) "Expedientes" else "Dossiers",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = emerald,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = if (isSpanish) {
+                                    "$completedCount/$totalDossiers casos multi-lab (4 pasos · aislado de EMA)"
+                                } else {
+                                    "$completedCount/$totalDossiers multi-lab cases (4 steps · isolated from EMA)"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Rounded.ChevronRight,
+                            contentDescription = if (isSpanish) "Abrir expedientes" else "Open dossiers",
+                            tint = emerald
+                        )
+                    }
+                }
+            }
+
+            item {
                 val cyan = MaterialTheme.colorScheme.primary
                 val emerald = MaterialTheme.colorScheme.secondary
                 val amber = MaterialTheme.colorScheme.tertiary
+                val filterScrollState = rememberScrollState()
+                val isOled = LocalOledMode.current
+                val fadeBg = if (isOled) OledBgPure else LabBgDeep
+                val rightFadeBrush = remember(fadeBg) {
+                    Brush.horizontalGradient(colors = listOf(Color.Transparent, fadeBg))
+                }
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        LabCategory.entries.forEach { cat ->
-                            FilterChip(
-                                selected = selectedCategory == cat,
-                                onClick = { selectedCategory = cat },
-                                label = { Text(cat.label(isSpanish)) },
-                                modifier = Modifier
-                                    .heightIn(min = 48.dp)
-                                    .testTag("labs_filter_${cat.name.lowercase()}"),
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = cyan.copy(alpha = 0.22f),
-                                    selectedLabelColor = cyan
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(filterScrollState)
+                                .padding(end = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            LabCategory.entries.forEach { cat ->
+                                val chipLabel = if (isSpanish && cat == LabCategory.LOGIC_STRATEGY) {
+                                    "Lógica/Estr."
+                                } else {
+                                    cat.label(isSpanish)
+                                }
+                                FilterChip(
+                                    selected = selectedCategory == cat,
+                                    onClick = { selectedCategory = cat },
+                                    label = { Text(chipLabel, maxLines = 1, softWrap = false) },
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("labs_filter_${cat.name.lowercase()}"),
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = cyan.copy(alpha = 0.22f),
+                                        selectedLabelColor = cyan
+                                    )
                                 )
+                            }
+                        }
+                        if (filterScrollState.canScrollForward) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.CenterEnd)
+                                    .width(32.dp)
+                                    .height(48.dp)
+                                    .background(rightFadeBrush)
                             )
                         }
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         FilterChip(
@@ -614,7 +717,7 @@ fun StemLabsScreen(
                                 )
                             },
                             label = {
-                                Text(if (isSpanish) "Ocultar retirados" else "Hide Retired")
+                                Text(if (isSpanish) "Ocultar retirados" else "Hide Retired", maxLines = 1, softWrap = false)
                             },
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
@@ -631,12 +734,12 @@ fun StemLabsScreen(
                             },
                             leadingIcon = {
                                 Icon(
-                                    imageVector = Icons.Rounded.SortByAlpha,
+                                    imageVector = if (sortMode == LabSortMode.ALPHA) Icons.Rounded.SortByAlpha else Icons.Rounded.SwapVert,
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp)
                                 )
                             },
-                            label = { Text(sortMode.label(isSpanish)) },
+                            label = { Text(sortMode.label(isSpanish), maxLines = 1, softWrap = false) },
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
                                 .testTag("labs_toggle_sort"),
@@ -778,10 +881,10 @@ fun StemLabsScreen(
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            Spacer(modifier = Modifier.height(8.dp))
+                            Spacer(modifier = Modifier.height(6.dp))
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Surface(
@@ -794,6 +897,8 @@ fun StemLabsScreen(
                                         style = MaterialTheme.typography.labelSmall,
                                         color = statusColor,
                                         fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        softWrap = false,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                     )
                                 }
@@ -806,39 +911,43 @@ fun StemLabsScreen(
                                     ) {
                                         Text(
                                             text = "${progress.accuracyPercent.roundToInt()}%",
-                                            style = MaterialTheme.typography.labelSmall,
+                                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                                             color = tierColor,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
                                         )
                                     }
                                 }
-                                if (mutatorsEnabled && item.mutatorActive) {
-                                    Surface(
-                                        shape = RoundedCornerShape(999.dp),
-                                        color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.16f),
-                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.45f))
-                                    ) {
-                                        Text(
-                                            text = if (isSpanish) "Mutador" else "Mutator",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.tertiary,
-                                            fontWeight = FontWeight.Bold,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                        )
-                                    }
+                                if (ParadoxRegistry.forLab(labEnum) != null) {
+                                    val pUnlocked = ParadoxRegistry.isUnlocked(progress, paradoxSandboxUnlocked)
+                                    ParadoxBadgeChip(
+                                        unlocked = pUnlocked,
+                                        progressPercent = progress.accuracyPercent,
+                                        isSpanish = isSpanish,
+                                        accent = accent,
+                                        onClick = { activeParadoxLab = labEnum },
+                                        modifier = Modifier.testTag("paradox_chip_${labEnum.name.lowercase()}")
+                                    )
                                 }
                             }
-                            if (ParadoxRegistry.forLab(labEnum) != null) {
-                                Spacer(modifier = Modifier.height(6.dp))
-                                val pUnlocked = ParadoxRegistry.isUnlocked(progress, paradoxSandboxUnlocked)
-                                ParadoxBadgeChip(
-                                    unlocked = pUnlocked,
-                                    progressPercent = progress.accuracyPercent,
-                                    isSpanish = isSpanish,
-                                    accent = accent,
-                                    onClick = { activeParadoxLab = labEnum },
-                                    modifier = Modifier.testTag("paradox_chip_${labEnum.name.lowercase()}")
-                                )
+                            if (mutatorsEnabled && item.mutatorActive) {
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.16f),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.45f))
+                                ) {
+                                    Text(
+                                        text = if (isSpanish) "Mutador" else "Mutator",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.tertiary,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    )
+                                }
                             }
                         }
                         if (isInteractive) {

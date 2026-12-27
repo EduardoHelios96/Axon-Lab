@@ -39,7 +39,9 @@ data class VaultEntry(
     val brierPenalty: Double? = null,
     val isBlindSpot: Boolean = false,
     val context: SessionContext? = null,
-    val replaySeed: Long? = null
+    val replaySeed: Long? = null,
+    val postMortem: String = "",
+    val recordId: String? = null
 )
 
 object SessionVaultEngine {
@@ -63,7 +65,9 @@ object SessionVaultEngine {
                     brierPenalty = null,
                     isBlindSpot = false,
                     context = s.context,
-                    replaySeed = null
+                    replaySeed = null,
+                    postMortem = s.postMortem,
+                    recordId = null
                 )
             )
         }
@@ -83,7 +87,9 @@ object SessionVaultEngine {
                     brierPenalty = c.brierPenalty,
                     isBlindSpot = blindSpot,
                     context = c.context,
-                    replaySeed = c.replaySeed
+                    replaySeed = c.replaySeed,
+                    postMortem = c.postMortem,
+                    recordId = c.id
                 )
             )
         }
@@ -107,7 +113,8 @@ object SessionVaultEngine {
             if (!matchesFilter) return@filter false
             if (q.isEmpty()) return@filter true
             entry.moduleId.lowercase().contains(q) ||
-                (entry.conceptTag?.lowercase()?.contains(q) == true)
+                (entry.conceptTag?.lowercase()?.contains(q) == true) ||
+                entry.postMortem.lowercase().contains(q)
         }
 
         return when (sort) {

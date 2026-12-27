@@ -101,7 +101,9 @@ data class SessionResult(
     val endLevel: Int,
     val trialsCompleted: Int,
     val correctTrials: Int,
-    val context: SessionContext? = null
+    val context: SessionContext? = null,
+    val correctRtVarSec: Double? = null,
+    val postMortem: String = ""
 )
 
 /**

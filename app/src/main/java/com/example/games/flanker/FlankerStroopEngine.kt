@@ -3,6 +3,7 @@ package com.example.games.flanker
 import com.example.core.engine.AdaptiveDifficultyEngine
 import com.example.core.engine.CognitiveDomain
 import com.example.core.engine.CognitiveScoringEngine
+import com.example.core.engine.EzDiffusionEngine
 import com.example.core.engine.LabRegistry
 import com.example.core.engine.ModuleDifficultyState
 import com.example.core.engine.SessionResult
@@ -133,7 +134,8 @@ object FlankerStroopEngine {
             startLevel = difficulty.level,
             endLevel = next.level,
             trialsCompleted = totalTrials,
-            correctTrials = correctTrials
+            correctTrials = correctTrials,
+            correctRtVarSec = EzDiffusionEngine.sampleVarianceSec(allRts)
         )
     }
 }

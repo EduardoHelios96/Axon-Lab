@@ -1,7 +1,9 @@
 package com.example.core.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -29,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -53,36 +56,45 @@ fun ParadoxBadgeChip(
     modifier: Modifier = Modifier
 ) {
     val tint = if (unlocked) accent else MaterialTheme.colorScheme.onSurfaceVariant
-    Surface(
-        shape = RoundedCornerShape(999.dp),
-        color = tint.copy(alpha = if (unlocked) 0.18f else 0.12f),
-        border = BorderStroke(1.dp, tint.copy(alpha = if (unlocked) 0.55f else 0.30f)),
-        onClick = onClick,
-        modifier = modifier.heightIn(min = 48.dp)
+    Box(
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        Surface(
+            shape = RoundedCornerShape(999.dp),
+            color = tint.copy(alpha = if (unlocked) 0.18f else 0.12f),
+            border = BorderStroke(1.dp, tint.copy(alpha = if (unlocked) 0.55f else 0.30f))
         ) {
-            Icon(
-                imageVector = if (unlocked) Icons.Rounded.AutoAwesome else Icons.Rounded.Lock,
-                contentDescription = null,
-                tint = tint,
-                modifier = Modifier.size(14.dp)
-            )
-            Text(
-                text = if (unlocked) {
-                    if (isSpanish) "Paradoja" else "Paradox"
-                } else {
-                    "${progressPercent.roundToInt()}/85%"
-                },
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontFamily = JetBrainsMonoFontFamily,
-                    fontWeight = FontWeight.Bold
-                ),
-                color = tint
-            )
+            Row(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(
+                    imageVector = if (unlocked) Icons.Rounded.AutoAwesome else Icons.Rounded.Lock,
+                    contentDescription = if (isSpanish) "Paradoja" else "Paradox",
+                    tint = tint,
+                    modifier = Modifier.size(12.dp)
+                )
+                Text(
+                    text = if (unlocked) {
+                        if (isSpanish) "Paradoja" else "Paradox"
+                    } else {
+                        "${progressPercent.roundToInt()}% / 85%"
+                    },
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    color = tint,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
         }
     }
 }

@@ -9,9 +9,11 @@ import com.example.core.data.AppLanguage
 import com.example.core.data.BackupImportPreview
 import com.example.core.data.LabPreferencesRepository
 import com.example.core.data.UserLabState
+import com.example.core.engine.AnkiTsvExporter
 import com.example.core.engine.BlindSpot
 import com.example.core.engine.CalibrationEngine
 import com.example.core.engine.CalibrationRecord
+import com.example.core.engine.CapstoneCaseRecord
 import com.example.core.engine.ChaosMutator
 import com.example.core.engine.ChronotypeAnalyzer
 import com.example.core.engine.CognitiveGameModule
@@ -558,6 +560,47 @@ class LabViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setPreSessionCheckEnabled(enabled: Boolean) {
         viewModelScope.launch { repository.setPreSessionCheckEnabled(enabled) }
+    }
+
+    fun setFrameMetricsDebugEnabled(enabled: Boolean) {
+        viewModelScope.launch { repository.setFrameMetricsDebugEnabled(enabled) }
+    }
+
+    fun recordCapstoneCase(record: CapstoneCaseRecord) {
+        viewModelScope.launch { repository.recordCapstoneCase(record) }
+    }
+
+    fun updateSessionPostMortem(moduleId: String, timestampMs: Long, note: String) {
+        viewModelScope.launch { repository.updateSessionPostMortem(moduleId, timestampMs, note) }
+    }
+
+    fun updateCalibrationPostMortem(recordId: String, note: String) {
+        viewModelScope.launch { repository.updateCalibrationPostMortem(recordId, note) }
+    }
+
+    fun exportAnkiTsvToUri(uri: Uri) {
+        val state = labState.value
+        val isSpanish = state.language.isSpanish
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    val tsv = AnkiTsvExporter.export(
+                        sessions = state.sessions,
+                        calibrationRecords = state.calibrationRecords,
+                        isSpanish = isSpanish
+                    )
+                    getApplication<Application>().contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(tsv.toByteArray(Charsets.UTF_8))
+                    } ?: error("Null output stream")
+                    true
+                }.getOrDefault(false)
+            }
+            _backupMessage.value = if (ok) {
+                if (isSpanish) "Mazo Anki (.tsv) exportado correctamente." else "Anki deck (.tsv) exported successfully."
+            } else {
+                if (isSpanish) "Error al exportar el mazo Anki." else "Failed to export Anki deck."
+            }
+        }
     }
 
     fun handleWidgetLaunchAction(action: String) {

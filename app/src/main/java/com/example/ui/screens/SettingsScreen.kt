@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -99,7 +100,9 @@ fun SettingsScreen(
     onOpenVault: () -> Unit = {},
     importPreview: BackupImportPreview? = null,
     onConfirmImportBackup: (merge: Boolean) -> Unit = {},
-    onDismissImportPreview: () -> Unit = {}
+    onDismissImportPreview: () -> Unit = {},
+    onExportAnkiTsv: (Uri) -> Unit = {},
+    onFrameMetricsDebugToggle: (Boolean) -> Unit = {}
 ) {
     val context = LocalContext.current
     val isSpanish = state.language.isSpanish
@@ -107,6 +110,10 @@ fun SettingsScreen(
     var showTimePickerDialog by remember { mutableStateOf(false) }
     var reminderDeniedHint by remember { mutableStateOf(false) }
     var pendingTime by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    var versionTapCount by remember { mutableIntStateOf(0) }
+    var debugPanelRevealed by remember(state.frameMetricsDebugEnabled) {
+        mutableStateOf(state.frameMetricsDebugEnabled)
+    }
     val cyan = MaterialTheme.colorScheme.primary
     val emerald = MaterialTheme.colorScheme.secondary
     val coral = MaterialTheme.colorScheme.error
@@ -141,6 +148,12 @@ fun SettingsScreen(
         contract = ActivityResultContracts.CreateDocument("text/markdown")
     ) { uri ->
         if (uri != null) onExportMonthlyReport(uri)
+    }
+
+    val ankiLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/tab-separated-values")
+    ) { uri ->
+        if (uri != null) onExportAnkiTsv(uri)
     }
 
     if (showResetDialog) {
@@ -334,6 +347,16 @@ fun SettingsScreen(
                         Icon(Icons.Rounded.Description, contentDescription = null)
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(if (isSpanish) "Exportar Informe Mensual (.md)" else "Export Monthly Report (.md)")
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = { ankiLauncher.launch("axon_lab_anki_deck.tsv") },
+                        modifier = Modifier.fillMaxWidth().height(48.dp).testTag("export_anki_tsv_button"),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Icon(Icons.Rounded.Download, contentDescription = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(if (isSpanish) "Exportar mazo Anki (.tsv)" else "Export Anki deck (.tsv)")
                     }
                     Spacer(modifier = Modifier.height(8.dp))
                     OutlinedButton(
@@ -858,26 +881,66 @@ fun SettingsScreen(
                 }
             }
 
-            // Offline Badge
+            // Offline Badge (tap 5x to reveal 120Hz FrameMetrics Debug toggle)
             item {
-                LabSurfaceCard(borderColor = emerald.copy(alpha = 0.4f)) {
+                LabSurfaceCard(
+                    borderColor = emerald.copy(alpha = 0.4f),
+                    modifier = Modifier
+                        .testTag("settings_version_card")
+                        .clickable {
+                            versionTapCount++
+                            if (versionTapCount >= 5) {
+                                debugPanelRevealed = true
+                            }
+                        }
+                ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Icon(Icons.Rounded.OfflineBolt, contentDescription = null, tint = emerald)
                         Column {
                             Text(
-                                text = "AXON-LAB v0.18 • Offline-First",
+                                text = "AXON-LAB v0.19 • Offline-First",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.onBackground,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
                                 text = if (isSpanish) {
-                                    "6 protocolos + 15 Labs STEM · DataStore local · Sin anuncios."
+                                    "6 protocolos + 15 Labs STEM · Expedientes Capstone · DataStore local."
                                 } else {
-                                    "6 protocols + 15 STEM Labs · Local DataStore · Zero ads."
+                                    "6 protocols + 15 STEM Labs · Capstone Dossiers · Local DataStore."
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    if (debugPanelRevealed) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                Text(
+                                    text = if (isSpanish) "Telemetría 120Hz (Debug)" else "120Hz Telemetry (Debug)",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = cyan
+                                )
+                                Text(
+                                    text = if (isSpanish) {
+                                        "Overlay FrameMetrics real: p95 | p99 | >8.3ms%"
+                                    } else {
+                                        "Live FrameMetrics overlay: p95 | p99 | >8.3ms%"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = state.frameMetricsDebugEnabled,
+                                onCheckedChange = onFrameMetricsDebugToggle,
+                                modifier = Modifier.testTag("frame_metrics_debug_switch")
                             )
                         }
                     }

@@ -151,7 +151,9 @@ object StateSchemaMigrator {
                     endLevel = (toIntOrNull(m["el"]) ?: 1).coerceIn(1, 9),
                     trialsCompleted = (toIntOrNull(m["tc"]) ?: 0).coerceAtLeast(0),
                     correctTrials = (toIntOrNull(m["ct"]) ?: 0).coerceAtLeast(0),
-                    context = sanitizeContext(m["ctx"])
+                    context = sanitizeContext(m["ctx"]),
+                    correctRtVarSec = toDoubleOrNull(m["vrt"])?.takeIf { it.isFinite() && it > 0.0 },
+                    postMortem = (m["pm"] as? String)?.trim().orEmpty()
                 )
             )
         }
@@ -230,7 +232,8 @@ object StateSchemaMigrator {
                     correct = toBoolean(m["ok"], false),
                     timestampMs = (toLongOrNull(m["ts"]) ?: 0L).coerceAtLeast(0L),
                     context = sanitizeContext(m["ctx"]),
-                    replaySeed = toLongOrNull(m["seed"])
+                    replaySeed = toLongOrNull(m["seed"]),
+                    postMortem = (m["pm"] as? String)?.trim().orEmpty()
                 )
             )
         }

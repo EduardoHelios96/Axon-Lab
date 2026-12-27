@@ -25,8 +25,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Sort
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -36,6 +38,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,6 +56,9 @@ import androidx.compose.ui.unit.dp
 import com.example.core.engine.CalibrationRecord
 import com.example.core.engine.EffectKind
 import com.example.core.engine.EffectResult
+import com.example.core.engine.EzDiffusionEngine
+import com.example.core.engine.EzDiffusionResult
+import com.example.core.engine.EzDiffusionSessionSummary
 import com.example.core.engine.SelfExpEngine
 import com.example.core.engine.SelfExpReport
 import com.example.core.engine.SessionResult
@@ -78,7 +84,9 @@ fun SessionVaultScreen(
     calibrationRecords: List<CalibrationRecord>,
     onReplayStemSeed: (StemLabId, Long) -> Unit,
     onBack: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onSaveSessionNote: (moduleId: String, timestampMs: Long, note: String) -> Unit = { _, _, _ -> },
+    onSaveCalibrationNote: (recordId: String, note: String) -> Unit = { _, _ -> }
 ) {
     BackHandler(onBack = onBack)
 
@@ -91,6 +99,8 @@ fun SessionVaultScreen(
     var activeFilter by remember { mutableStateOf(VaultFilter.ALL) }
     var activeSort by remember { mutableStateOf(VaultSort.NEWEST) }
     var query by remember { mutableStateOf("") }
+    var editingEntryId by remember { mutableStateOf<String?>(null) }
+    var draftNote by remember { mutableStateOf("") }
 
     val allEntries = remember(sessions, calibrationRecords) {
         SessionVaultEngine.buildEntries(sessions, calibrationRecords)
@@ -100,6 +110,9 @@ fun SessionVaultScreen(
     }
     val selfExpReport = remember(sessions, calibrationRecords) {
         SelfExpEngine.analyze(sessions, calibrationRecords)
+    }
+    val ezSummaries = remember(sessions) {
+        EzDiffusionEngine.summarizeLatestSessions(sessions)
     }
 
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -144,6 +157,13 @@ fun SessionVaultScreen(
             item {
                 SelfExpCard(
                     report = selfExpReport,
+                    isSpanish = isSpanish
+                )
+            }
+
+            item {
+                EzDiffusionCard(
+                    summaries = ezSummaries,
                     isSpanish = isSpanish
                 )
             }
@@ -315,6 +335,76 @@ fun SessionVaultScreen(
                             }
                         }
 
+                        val isEditing = editingEntryId == entry.id
+                        if (isEditing) {
+                            OutlinedTextField(
+                                value = draftNote,
+                                onValueChange = { draftNote = it.replace('\n', ' ').replace('\r', ' ').take(180) },
+                                singleLine = true,
+                                maxLines = 1,
+                                placeholder = {
+                                    Text(if (isSpanish) "Nota post-mortem de 1 línea..." else "1-line post-mortem note...")
+                                },
+                                modifier = Modifier.fillMaxWidth().testTag("vault_note_input_${entry.id}"),
+                                shape = RoundedCornerShape(12.dp)
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                TextButton(
+                                    onClick = { editingEntryId = null },
+                                    modifier = Modifier.heightIn(min = 48.dp)
+                                ) {
+                                    Text(if (isSpanish) "Cancelar" else "Cancel")
+                                }
+                                Button(
+                                    onClick = {
+                                        val clean = draftNote.trim()
+                                        if (entry.kind == VaultEntryKind.STEM && entry.recordId != null) {
+                                            onSaveCalibrationNote(entry.recordId, clean)
+                                        } else {
+                                            onSaveSessionNote(entry.moduleId, entry.timestampMs, clean)
+                                        }
+                                        editingEntryId = null
+                                    },
+                                    modifier = Modifier.heightIn(min = 48.dp).testTag("vault_note_save_${entry.id}")
+                                ) {
+                                    Text(if (isSpanish) "Guardar" else "Save")
+                                }
+                            }
+                        } else {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = if (entry.postMortem.isNotBlank()) {
+                                        entry.postMortem
+                                    } else {
+                                        if (isSpanish) "Sin nota post-mortem" else "No post-mortem note"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (entry.postMortem.isNotBlank()) MaterialTheme.colorScheme.onBackground else slate,
+                                    maxLines = 1,
+                                    modifier = Modifier.weight(1f).padding(end = 8.dp)
+                                )
+                                TextButton(
+                                    onClick = {
+                                        editingEntryId = entry.id
+                                        draftNote = entry.postMortem
+                                    },
+                                    modifier = Modifier.heightIn(min = 48.dp).testTag("vault_note_edit_${entry.id}")
+                                ) {
+                                    Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(if (isSpanish) "Nota" else "Note")
+                                }
+                            }
+                        }
+
                         val seed = entry.replaySeed
                         if (stemLab != null && seed != null) {
                             OutlinedButton(
@@ -432,6 +522,112 @@ private fun SelfExpCard(
                                         cornerRadius = cornerRadius
                                     )
                                 }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EzDiffusionCard(
+    summaries: List<EzDiffusionSessionSummary>,
+    isSpanish: Boolean
+) {
+    val cyan = MaterialTheme.colorScheme.primary
+    val emerald = MaterialTheme.colorScheme.secondary
+    val amber = MaterialTheme.colorScheme.tertiary
+    val slate = MaterialTheme.colorScheme.onSurfaceVariant
+
+    LabSurfaceCard(borderColor = emerald.copy(alpha = 0.36f)) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = if (isSpanish) "EZ-Diffusion (2AFC)" else "EZ-Diffusion (2AFC)",
+                style = MaterialTheme.typography.titleMedium,
+                color = emerald,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = if (isSpanish) {
+                    "Wagenmakers 2007: v (deriva), a (cautela), Tₑᵣ (no-decisión ms) · requiere n≥10."
+                } else {
+                    "Wagenmakers 2007: v (drift), a (boundary), Tₑᵣ (non-decision ms) · requires n≥10."
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = slate
+            )
+            if (summaries.isEmpty()) {
+                Text(
+                    text = if (isSpanish) {
+                        "Completa Flanker/Stroop, Speed Scan o Task-Switch (n≥10 ensayos) para estimar v, a y Tₑᵣ."
+                    } else {
+                        "Complete Flanker/Stroop, Speed Scan, or Task-Switch (n≥10 trials) to fit v, a, and Tₑᵣ."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = slate
+                )
+            } else {
+                summaries.forEach { s ->
+                    val label = if (isSpanish) s.labelEs else s.labelEn
+                    when (val res = s.result) {
+                        is EzDiffusionResult.Valid -> {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "$label (n=${res.nTrials})",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onBackground
+                                )
+                                Text(
+                                    text = String.format(
+                                        Locale.US,
+                                        "v=%.3f · a=%.3f · Tₑᵣ=%.0fms",
+                                        res.driftRateV,
+                                        res.boundarySeparationA,
+                                        res.nonDecisionTimeMs
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        fontFeatureSettings = "tnum"
+                                    ),
+                                    color = cyan,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                        is EzDiffusionResult.InsufficientSignal -> {
+                            val caption = when {
+                                res.nTrials < EzDiffusionEngine.MIN_TRIALS ->
+                                    if (isSpanish) "n=${res.nTrials} (<10 ensayos)" else "n=${res.nTrials} (<10 trials)"
+                                res.reason == "chance_accuracy" ->
+                                    if (isSpanish) "Pc≈0.50 (sin señal)" else "Pc≈0.50 (no signal)"
+                                else ->
+                                    if (isSpanish) "Sin varianza RT correcta" else "No correct RT variance"
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(text = label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onBackground)
+                                Text(text = caption, style = MaterialTheme.typography.labelSmall, color = amber)
+                            }
+                        }
+                        is EzDiffusionResult.NoisyFit -> {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(text = label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onBackground)
+                                Text(
+                                    text = if (isSpanish) "Ajuste ruidoso (n=${res.nTrials})" else "Noisy fit (n=${res.nTrials})",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = amber
+                                )
                             }
                         }
                     }

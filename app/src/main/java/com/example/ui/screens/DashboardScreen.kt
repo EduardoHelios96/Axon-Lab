@@ -147,10 +147,11 @@ fun DashboardScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = if (isSpanish) "Entrenador cognitivo · 6 protocolos · 15 labs" else "Cognitive trainer · 6 protocols · 15 labs",
+                                text = if (isSpanish) "6 protocolos · 15 labs" else "6 protocols · 15 labs",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 2
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                         Row(

@@ -1,5 +1,8 @@
 package com.example.core.engine
 
+import kotlin.math.exp
+import kotlin.math.ln
+
 /**
  * Pure JVM metacognitive calibration engine (zero android.* imports).
  * Designed around generic string moduleId/conceptTag keys so current STEM/cognitive
@@ -13,7 +16,8 @@ data class CalibrationRecord(
     val correct: Boolean,
     val timestampMs: Long,
     val context: SessionContext? = null,
-    val replaySeed: Long? = null
+    val replaySeed: Long? = null,
+    val postMortem: String = ""
 ) {
     val clampedConfidence: Double get() = confidence.coerceIn(0.50, 1.00)
     val outcome: Double get() = if (correct) 1.0 else 0.0
@@ -48,7 +52,8 @@ data class CalibrationSummary(
     val brierScore: Double?,
     val bias: Double?,
     val bins: List<ReliabilityBin>,
-    val blindSpots: List<BlindSpot>
+    val blindSpots: List<BlindSpot>,
+    val weightedBrierScore: Double? = null
 ) {
     val hasEnoughSamples: Boolean get() = sampleCount >= 3
 }
@@ -61,6 +66,8 @@ object CalibrationEngine {
     const val BLIND_SPOT_THRESHOLD: Double = 0.80
     const val SPARSE_BIN_THRESHOLD: Int = 3
     const val CHANCE_BASELINE_BRIER: Double = 0.25
+    const val DEFAULT_HALF_LIFE_DAYS: Double = 30.0
+    const val MILLIS_PER_DAY: Double = 86_400_000.0
 
     val CONFIDENCE_STEPS: List<Double> = listOf(0.50, 0.60, 0.70, 0.80, 0.90, 1.00)
 
@@ -89,6 +96,29 @@ object CalibrationEngine {
     fun brierScore(records: List<CalibrationRecord>): Double? {
         if (records.isEmpty()) return null
         return records.map { it.brierPenalty }.average()
+    }
+
+    /**
+     * Exponentially time-decayed Brier score (half-life default 30 days).
+     * Weight w_i = exp(-ln(2)/halfLifeDays * deltaDays_i), deltaDays_i >= 0.
+     */
+    fun weightedBrierScore(
+        records: List<CalibrationRecord>,
+        nowMs: Long,
+        halfLifeDays: Double = DEFAULT_HALF_LIFE_DAYS
+    ): Double? {
+        if (records.isEmpty()) return null
+        if (!halfLifeDays.isFinite() || halfLifeDays <= 0.0) return brierScore(records)
+        val lambda = ln(2.0) / halfLifeDays
+        var weightedSum = 0.0
+        var totalWeight = 0.0
+        for (rec in records) {
+            val deltaDays = ((nowMs - rec.timestampMs).coerceAtLeast(0L)).toDouble() / MILLIS_PER_DAY
+            val weight = exp(-lambda * deltaDays)
+            weightedSum += weight * rec.brierPenalty
+            totalWeight += weight
+        }
+        return if (totalWeight > 0.0 && weightedSum.isFinite()) weightedSum / totalWeight else brierScore(records)
     }
 
     /**
@@ -166,11 +196,16 @@ object CalibrationEngine {
             )
     }
 
-    fun summarize(records: List<CalibrationRecord>): CalibrationSummary = CalibrationSummary(
+    fun summarize(
+        records: List<CalibrationRecord>,
+        nowMs: Long? = null,
+        halfLifeDays: Double = DEFAULT_HALF_LIFE_DAYS
+    ): CalibrationSummary = CalibrationSummary(
         sampleCount = records.size,
         brierScore = brierScore(records),
         bias = calibrationBias(records),
         bins = buildReliabilityCurve(records),
-        blindSpots = extractBlindSpots(records)
+        blindSpots = extractBlindSpots(records),
+        weightedBrierScore = if (nowMs != null) weightedBrierScore(records, nowMs, halfLifeDays) else null
     )
 }
